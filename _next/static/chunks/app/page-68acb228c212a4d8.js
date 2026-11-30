@@ -250,13 +250,34 @@ function sourceOverdueAnnotation(snapshot,key){return snapshot.data.annotations?
 function sourceOverdueEditPayload(snapshot,key,reason,comment){if(!snapshot.data.rows.some(r=>r.key===key))throw Error('Строка источника изменилась. Обновите страницу.');if(!sourceOverdueManualReasons.includes(reason))throw Error('Выберите причину из списка.');if(comment.length>1000)throw Error('Комментарий должен быть не длиннее 1000 символов.');return{kind:'sourceOverdue',id:snapshot.id,version:snapshot.version,data:{...snapshot.data,annotations:{...(snapshot.data.annotations||{}),[key]:{reason,comment:comment.trim()}}}}}
 function SourceOverdueEvidence({row}){return n.jsxs('details',{children:[n.jsx('summary',{children:'Исходные пометки и источник'}),n.jsxs('div',{className:'source-finance-context',children:[row.sourceComment&&n.jsxs('p',{children:['Лист1, примечание: ',row.sourceComment]}),...(row.originalDZComments||[]).map((c,i)=>n.jsxs('div',{children:[n.jsx('a',{href:c.url,target:'_blank',rel:'noopener noreferrer',children:c.tab+' · строка '+c.row}),...Object.entries(c.exactQuotes||{}).filter(([,v])=>String(v||'').trim()).map(([k,v])=>n.jsxs('p',{style:{whiteSpace:'pre-wrap'},children:[({status:'Статус',additionalStatus:'Дополнительный статус',rescheduledDate:'Дата переноса в комментарии',accountComment:'Комментарий аккаунта',AGComment:'Комментарий АГ',novemberExpectation:'Ожидание ноября'}[k]||k)+': ',String(v)]},k))]},i)),row.commentMatchStatus==='ambiguousHold'&&n.jsx('p',{children:'Комментарий не привязан однозначно. Причина требует сверки.'}),n.jsx('a',{href:row.sourceUrl,target:'_blank',rel:'noopener noreferrer',children:'Открыть строку финансового источника ↗'})]})]})}
 function SourceOverdueLine({row,snapshot}){const initial=sourceOverdueAnnotation(snapshot,row.key),[edit,setEdit]=C.useState(false),[reason,setReason]=C.useState(initial.reason),[comment,setComment]=C.useState(initial.comment),[error,setError]=C.useState(''),[busy,setBusy]=C.useState(false);async function save(){setBusy(true);setError('');try{const payload=sourceOverdueEditPayload(snapshot,row.key,reason,comment);const response=await H.St('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),result=await response.json();if(!response.ok)throw Error(response.status===409?'Данные изменились. Обновите страницу и повторите запись комментария.':result.error||'Не удалось сохранить комментарий.');window.location.reload()}catch(e){setError(e.message)}finally{setBusy(false)}}return n.jsxs('tr',{children:[n.jsx('td',{children:row.client}),n.jsx('td',{children:row.projectUnit}),n.jsxs('td',{children:[row.dueDate.split('-').reverse().join('.'),n.jsx('small',{style:{display:'block'},children:'На дату расчёта: '+row.daysPastDue+' дн.'})]}),n.jsx('td',{className:'amount',children:g(row.amountUSD)+' USD'}),n.jsx('td',{children:sourceOverdueClasses[row.classification]||'Требуется сверка'}),n.jsx('td',{children:n.jsx(SourceOverdueEvidence,{row})}),n.jsxs('td',{children:[edit?n.jsxs('div',{children:[n.jsx('select',{'aria-label':'Причина неоплаты',value:reason,onChange:e=>setReason(e.target.value),children:sourceOverdueManualReasons.map(r=>n.jsx('option',{value:r,children:r},r))}),n.jsx('textarea',{'aria-label':'Комментарий по неоплате',value:comment,maxLength:1000,onChange:e=>setComment(e.target.value)}),n.jsx('small',{children:'Исходные пометки сохраняются отдельно.'})]}):n.jsxs('div',{children:[n.jsx('strong',{children:initial.reason}),n.jsx('p',{style:{whiteSpace:'pre-wrap'},children:initial.comment||'—'})]}),error&&n.jsx('p',{role:'alert',children:error}),n.jsx('button',{type:'button',className:'record-link',disabled:busy,onClick:()=>edit?save():setEdit(true),children:busy?'Сохранение…':edit?'Сохранить':'Указать причину'}),edit&&n.jsx('button',{type:'button',disabled:busy,onClick:()=>{setEdit(false);setReason(initial.reason);setComment(initial.comment);setError('')},children:'Отмена'})]})]})}
-function StagePaymentRow({stage,current,payments,records,onSelect}){
+function sharedAgreementStagePayments(rows,records){
+ const byStage=new Map(),seen=new Set();
+ for(const agreement of wholeHotelAgreementRows(rows)){
+  const {project,block,signatureState,schedule}=agreement.data;
+  if(!project||signatureState!=="Подписан")continue;
+  for(const point of schedule){
+   if(point?.rule!=="Этап"||!point.key||!point.stageId)continue;
+   const stage=records.get(point.stageId);
+   if(stage?.kind!=="stage"||stage.data.number!==point.stageNumber)continue;
+   if((stage.data.project||records.get(stage.data.block)?.data.project)!==project)continue;
+   if(stage.data.block&&stage.data.block!==block)continue;
+   const cents=Math.round(Number(point.amount)*100),key=agreement.id+":"+point.key;
+   if(!Number.isSafeInteger(cents)||cents<=0||seen.has(key))continue;
+   seen.add(key);
+   if(!byStage.has(stage.id))byStage.set(stage.id,[]);
+   byStage.get(stage.id).push({key,agreement,point,cents});
+  }
+ }
+ return byStage;
+}
+function StagePaymentRow({stage,current,payments,sharedPayments,records,onSelect}){
  const data=stage.data;
  const complete=data.status==="Завершён";
  const status=complete?"Выполнен":current?"Текущий этап":data.status==="Не начат"?"Не начат":"Статус уточняется";
  const period=data.plannedPeriodText||(data.plannedDate?constructionDateText(data.plannedDate):data.month?w(data.month):"—");
  const total=payments.reduce((sum,item)=>sum+(item.additionalCondition?0:item.remainder),0);
  const conditional=payments.reduce((sum,item)=>sum+(item.additionalCondition?item.remainder:0),0);
+ const sharedTotal=sharedPayments.reduce((sum,item)=>sum+item.cents,0);
  const header=[
   n.jsx("span",{className:"stage-payment-number",children:"Этап "+data.number},"number"),
   n.jsx("strong",{className:"stage-payment-title",children:data.name},"title"),
@@ -266,14 +287,20 @@ function StagePaymentRow({stage,current,payments,records,onSelect}){
   ]},"dates"),
   n.jsx("span",{className:"stage-payment-status stage-payment-status-"+(complete?"done":current?"current":"default"),children:status},"status"),
   n.jsxs("span",{className:"stage-payment-balance",children:[
-   n.jsx("small",{children:payments.length?(complete?"Остаток после выполнения":"К получению при выполнении"):"По договорам"}),
-   n.jsx("strong",{children:payments.length?g(total/100)+" USD":"Уточняется"}),
-   conditional>0&&n.jsx("small",{children:g(conditional/100)+" USD с дополнительным условием"})
+   (payments.length>0||!sharedTotal)&&n.jsxs(n.Fragment,{children:[
+    n.jsx("small",{children:payments.length?(complete?"Остаток после выполнения":"К получению при выполнении"):"По договорам"}),
+    n.jsx("strong",{children:payments.length?g(total/100)+" USD":"Уточняется"})
+   ]}),
+   conditional>0&&n.jsx("small",{children:g(conditional/100)+" USD с дополнительным условием"}),
+   sharedTotal>0&&n.jsxs(n.Fragment,{children:[
+    n.jsx("small",{children:"Сумма по общему договору · остаток сверяется"}),
+    n.jsx("strong",{children:g(sharedTotal/100)+" USD"})
+   ]})
   ]},"total")
  ];
- return payments.length?n.jsxs("details",{className:"stage-payment-item",children:[
+ return payments.length||sharedPayments.length?n.jsxs("details",{className:"stage-payment-item",children:[
   n.jsx("summary",{className:"stage-payment-line",children:header}),
-  n.jsx("div",{className:"stage-payment-deals",children:payments.map(({payment,deal,unit,remainder,forecast})=>n.jsxs("button",{
+  n.jsx("div",{className:"stage-payment-deals",children:[...payments.map(({payment,deal,unit,remainder,forecast})=>n.jsxs("button",{
    type:"button",className:"related",onClick:()=>onSelect(deal),children:[
     n.jsxs("span",{children:[projectFinanceUnitLabel(unit)+" · "+projectFinancePerson(records,deal.data.client),n.jsx("small",{children:deal.data.name}),
      forecast?n.jsx("small",{children:forecast.details+" · Сверено "+constructionDateText(forecast.asOf)}):
@@ -281,7 +308,15 @@ function StagePaymentRow({stage,current,payments,records,onSelect}){
     ]}),
     n.jsx("b",{children:g(remainder/100)+" USD"})
    ]
-  },forecast?.id||payment.id))})
+  },forecast?.id||payment.id)),...sharedPayments.map(({key,agreement,point,cents})=>n.jsxs("div",{
+   className:"related",children:[
+    n.jsxs("span",{children:["Общий договор · "+projectFinancePerson(records,agreement.data.client),
+     agreement.data.contractNumber&&n.jsx("small",{children:agreement.data.contractNumber}),
+     point.terms&&n.jsx("small",{children:point.terms})
+    ]}),
+    n.jsx("b",{children:g(cents/100)+" USD"})
+   ]
+  },key))]})
  ]}):n.jsx("div",{className:"stage-payment-line",children:header});
 }
 function FinanceStageComparison({review,projectId,groups}){
@@ -318,6 +353,7 @@ function StagePaymentsPilot({rows,onSelect,constructionForProject,getProjectStat
  const verified=evidence?.schemaVersion===1&&Array.isArray(evidence.entries)?evidence:null;
  const financier=stageFinanceReview?.schemaVersion===1&&stageFinanceReview.sourceFileId==="1XSnB7VtrumKS61s52-DxRcJwsaYTYHPA1_j2LqE_5Bk"&&Array.isArray(stageFinanceReview.projects)?stageFinanceReview:null;
  const {records,receiptsByPayment}=projectFinanceIndex(rows);
+ const sharedByStage=sharedAgreementStagePayments(rows,records);
  const linked=new Map();
  const paymentRemainder=payment=>{
   const paid=(receiptsByPayment.get(payment.id)||[])
@@ -373,9 +409,12 @@ function StagePaymentsPilot({rows,onSelect,constructionForProject,getProjectStat
  const projects=projectStatuses.filter(({status})=>status.tone!=="built")
   .map(({project,status})=>{
    const groups=constructionForProject(project);
-   const entries=groups.flatMap(group=>group.stages).flatMap(stage=>linked.get(stage.id)||[]);
+   const stages=groups.flatMap(group=>group.stages);
+   const entries=stages.flatMap(stage=>linked.get(stage.id)||[]);
    const balance=entries.reduce((sum,item)=>sum+(item.additionalCondition?0:item.remainder),0);
-   return {project,status,groups,balance,hasLinks:entries.length>0};
+   const sharedTotal=[...new Set(stages.map(stage=>stage.id))].flatMap(id=>sharedByStage.get(id)||[])
+    .reduce((sum,item)=>sum+item.cents,0);
+   return {project,status,groups,balance,sharedTotal,hasLinks:entries.length>0};
   })
   .sort((a,b)=>a.project.data.name.localeCompare(b.project.data.name,"ru"));
  const waiting=sourceRows.filter(row=>row.classification==="awaitingConditionsOrApprovedDates");
@@ -398,12 +437,14 @@ function StagePaymentsPilot({rows,onSelect,constructionForProject,getProjectStat
    n.jsx("p",{className:"source-finance-context",children:"В каждом этапе показан остаток платежей, связанных с ним по договорам. Раскройте этап, чтобы увидеть клиентов и суммы."}),
    n.jsx("a",{className:"record-link",href:"https://docs.google.com/spreadsheets/d/1XSnB7VtrumKS61s52-DxRcJwsaYTYHPA1_j2LqE_5Bk/edit#gid=0",target:"_blank",rel:"noopener noreferrer",children:"Финансист · Лист1 ↗"})
   ]}),
-  projects.length?n.jsx("div",{className:"stage-payment-project-list",children:projects.map(({project,status,groups,balance,hasLinks})=>n.jsxs("details",{className:"panel stage-payment-project",children:[
+  projects.length?n.jsx("div",{className:"stage-payment-project-list",children:projects.map(({project,status,groups,balance,sharedTotal,hasLinks})=>n.jsxs("details",{className:"panel stage-payment-project",children:[
    n.jsxs("summary",{children:[
     n.jsx("span",{className:"stage-project-disclosure","aria-hidden":true,children:n.jsx(ep.A,{size:20})}),
     n.jsxs("span",{className:"stage-payment-project-name",children:[n.jsx("strong",{children:project.data.name}),n.jsx("small",{children:status.label})]}),
     n.jsxs("span",{className:"stage-payment-project-total",children:[
-     hasLinks?n.jsxs(n.Fragment,{children:[n.jsx("strong",{children:g(balance/100)+" USD"}),n.jsx("small",{children:"К получению по этапам"})]}):n.jsx("small",{children:"Договорные привязки уточняются"})
+     hasLinks&&n.jsxs(n.Fragment,{children:[n.jsx("strong",{children:g(balance/100)+" USD"}),n.jsx("small",{children:"К получению по этапам"})]}),
+     sharedTotal>0&&n.jsxs(n.Fragment,{children:[n.jsx("strong",{children:g(sharedTotal/100)+" USD"}),n.jsx("small",{children:"Сумма по общему договору · остаток сверяется"})]}),
+     !hasLinks&&!sharedTotal&&n.jsx("small",{children:"Договорные привязки уточняются"})
     ]})
    ]}),
    n.jsxs("div",{className:"stage-payment-project-groups",children:[
@@ -413,7 +454,7 @@ function StagePaymentsPilot({rows,onSelect,constructionForProject,getProjectStat
     ]},item.id)),
     ...(groups.length?groups.map(group=>n.jsxs("section",{className:"stage-payment-block",children:[
     n.jsx("h3",{children:group.label}),
-    ...group.stages.map(stage=>n.jsx(StagePaymentRow,{stage,current:group.current.includes(stage),payments:linked.get(stage.id)||[],records,onSelect},stage.id))
+    ...group.stages.map(stage=>n.jsx(StagePaymentRow,{stage,current:group.current.includes(stage),payments:linked.get(stage.id)||[],sharedPayments:sharedByStage.get(stage.id)||[],records,onSelect},stage.id))
    ]},group.id)):[n.jsx("p",{children:"График этапов пока не внесён."},"no-schedule")])
    ]})
   ]},project.id))}):n.jsx("p",{children:"В каталоге пока нет проектов."}),
