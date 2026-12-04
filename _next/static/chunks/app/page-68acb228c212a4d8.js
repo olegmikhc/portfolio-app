@@ -372,26 +372,64 @@ const paymentPlanDetailColumns = [
 ];
 const paymentPlanMoney = new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2});
 const paymentPlanProjectKey = ([project,block])=>JSON.stringify([project,block||""]);
+const paymentPlanSplitStages = new Map([
+ [paymentPlanProjectKey(["Pandawa Dream","Блок A"]),[
+  ["2","Этап 2"],["3","Этап 3"],["7","Этап 7 · ключи · PBG"]
+ ]],
+ [paymentPlanProjectKey(["Melasti Arcade"]),[["2","Этап 2"],["3","Этап 3"]]],
+ [paymentPlanProjectKey(["Ubud Dream","Апартаменты"]),[["6","Этап 6 · ключи"]]]
+]);
 const sumPlanCents = rows=>rows.reduce((total,row)=>total+row.cents,0);
 const paymentPlanAmount = cents=>paymentPlanMoney.format(cents/100);
-function paymentPlanStageCell(entries){
+function paymentPlanStageNumber(stage){
+ return /^(?:этап\s+)?(\d+)$/i.exec(String(stage||"").trim())?.[1]||"";
+}
+function paymentPlanStageColumnKey(projectKey,stage=""){
+ return JSON.stringify([projectKey,stage]);
+}
+function paymentPlanStageColumns(entries){
+ const known=new Set(paymentPlanProjects.map(paymentPlanProjectKey));
+ const extra=new Map(),remainder=new Set();
+ for(const entry of entries){
+  const pair=[entry.project,entry.block],projectKey=paymentPlanProjectKey(pair);
+  if(!known.has(projectKey))extra.set(projectKey,pair);
+  const number=paymentPlanStageNumber(entry.stage);
+  if(!paymentPlanSplitStages.get(projectKey)?.some(([stage])=>stage===number))remainder.add(projectKey);
+ }
+ const projects=extra.size?paymentPlanProjects.slice(0,-1).concat([...extra.values()].sort((a,b)=>paymentPlanProjectKey(a).localeCompare(paymentPlanProjectKey(b),"ru"))):paymentPlanProjects;
+ return projects.flatMap(pair=>{
+  const projectKey=paymentPlanProjectKey(pair),[project,block]=pair;
+  const split=paymentPlanSplitStages.get(projectKey)||[];
+  const columns=split.map(([stage,label])=>({key:paymentPlanStageColumnKey(projectKey,stage),project,block,label,stage}));
+  if(!split.length||remainder.has(projectKey))columns.push({key:paymentPlanStageColumnKey(projectKey),project,block,label:split.length?"Другие этапы":""});
+  return columns;
+ });
+}
+function paymentPlanStageCell(entries,showStage){
  const labels=Array.from(new Set(entries.map(entry=>entry.stage).filter(Boolean)))
   .map(label=>/^\d+$/.test(label)?"Этап "+label:label);
+ const estimated=entries.some(entry=>entry.forecast&&entry.sourceQuarter!=="2026-Q4");
+ const keysCents=sumPlanCents(entries.filter(entry=>entry.handover));
  return entries.length?n.jsxs("div",{className:"payment-plan-stage-cell",children:[
   n.jsx("strong",{children:paymentPlanAmount(sumPlanCents(entries))}),
-  labels.length?n.jsx("small",{children:labels.join(" · ")}):null
+  showStage&&labels.length?n.jsx("small",{children:labels.join(" · ")}):null,
+  keysCents?n.jsx("small",{children:"Ключи "+paymentPlanAmount(keysCents)}):null,
+  estimated?n.jsx("small",{title:"Ожидаемый месяц, событие ещё не подтверждено",children:"Прогноз"}):null
  ]}):null;
 }
-function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,available,stageReviewPending,annual=false}){
+function PaymentPlanMonthRow({label,schedule,stage,stageColumns,onOpen,year,available,stageReviewPending,annual=false}){
  const groups=new Map();
  for(const entry of stage){
-  const key=paymentPlanProjectKey([entry.project,entry.block]);
+  const projectKey=paymentPlanProjectKey([entry.project,entry.block]);
+  const number=paymentPlanStageNumber(entry.stage);
+  const split=paymentPlanSplitStages.get(projectKey)?.some(([stage])=>stage===number);
+  const key=paymentPlanStageColumnKey(projectKey,split?number:"");
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push(entry);
  }
  const calendarCents=sumPlanCents(schedule),stageCents=sumPlanCents(stage);
  const format=cents=>available?paymentPlanAmount(cents):"—";
- const rollover=stage.some(entry=>entry.forecast&&entry.sourceQuarter==="2026-Q4");
+ const forecast=stage.filter(entry=>entry.forecast);
  return n.jsxs("tr",{children:[
   n.jsx("th",{scope:"row",children:label}),
   n.jsx("td",{children:format(calendarCents+stageCents)}),
@@ -400,29 +438,22 @@ function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,availabl
    "aria-haspopup":"dialog","aria-label":"Открыть график: "+label+(annual?" ":" · ")+year+", "+format(calendarCents)+" USD",
    onClick:()=>onOpen({label,year,schedule}),children:format(calendarCents)
   }):format(0)}),
-  n.jsx("td",{children:rollover&&!annual?n.jsxs("div",{className:"payment-plan-stage-cell",children:[
+  n.jsx("td",{children:forecast.length&&!annual?n.jsxs("div",{className:"payment-plan-stage-cell",children:[
    n.jsx("strong",{children:format(stageCents)}),
-   n.jsx("small",{title:"Перенос с незавершённых этапов IV квартала 2026",children:"Прогноз"})
+   n.jsx("small",{title:forecast.every(entry=>entry.sourceQuarter==="2026-Q4")?"Перенос с незавершённых этапов IV квартала 2026":"Часть платежей показана на ожидаемый месяц",children:"Прогноз"})
   ]}):stageReviewPending&&!stage.length?"—":format(stageCents)}),
-  ...projects.map(pair=>{
-   const key=paymentPlanProjectKey(pair);
-   return n.jsx("td",{children:annual&&groups.has(key)?paymentPlanAmount(sumPlanCents(groups.get(key))):paymentPlanStageCell(groups.get(key)||[])},key);
+  ...stageColumns.map(({key,stage})=>{
+   const entries=groups.get(key)||[];
+   return n.jsx("td",{children:annual&&entries.length?paymentPlanAmount(sumPlanCents(entries)):paymentPlanStageCell(entries,!stage)},key);
   })
  ]});
 }
-function PaymentPlanYear({year,schedule,stage,onOpen,available,stageReviewPending}){
+function PaymentPlanYear({year,schedule,stage,stageColumns,onOpen,available,stageReviewPending}){
  const titleId="payment-plan-year-"+year;
- const known=new Set(paymentPlanProjects.map(paymentPlanProjectKey));
- const extra=new Map();
- for(const entry of stage){
-  const pair=[entry.project,entry.block], key=paymentPlanProjectKey(pair);
-  if(!known.has(key))extra.set(key,pair);
- }
- const projects=extra.size?paymentPlanProjects.slice(0,-1).concat([...extra.values()].sort((a,b)=>paymentPlanProjectKey(a).localeCompare(paymentPlanProjectKey(b),"ru"))):paymentPlanProjects;
  const row=(label,month)=>{
   const key=year+"-"+String(month).padStart(2,"0");
   return n.jsx(PaymentPlanMonthRow,{
-   label,year,available,stageReviewPending,onOpen,projects,annual:!month,
+   label,year,available,stageReviewPending,onOpen,stageColumns,annual:!month,
    schedule:month?schedule.filter(entry=>entry.date.startsWith(key)):schedule,
    stage:month?stage.filter(entry=>entry.month===key):stage
   },label);
@@ -434,16 +465,19 @@ function PaymentPlanYear({year,schedule,stage,onOpen,available,stageReviewPendin
    n.jsx("span",{className:"payment-plan-currency",children:"USD"})
   ]}),
   n.jsx("div",{className:"payment-plan-scroll",role:"region","aria-labelledby":titleId,tabIndex:0,children:
-   n.jsxs("table",{className:"payment-plan-table",style:{"--payment-plan-project-count":projects.length},children:[
+   n.jsxs("table",{className:"payment-plan-table",style:{"--payment-plan-project-count":stageColumns.length},children:[
     n.jsxs("colgroup",{children:[
      ...paymentPlanColumns.map(label=>n.jsx("col",{},label)),
-     ...projects.map(pair=>n.jsx("col",{},paymentPlanProjectKey(pair)))
+     ...stageColumns.map(({key})=>n.jsx("col",{},key))
     ]}),
     n.jsx("thead",{children:n.jsx("tr",{children:[
      ...paymentPlanColumns.map(label=>n.jsx("th",{scope:"col",children:label},label)),
-     ...projects.map(([project,block])=>n.jsxs("th",{scope:"col",children:[
-      n.jsx("span",{children:project}),block&&n.jsx("small",{children:block})
-     ]},paymentPlanProjectKey([project,block])))
+     ...stageColumns.map(({key,project,block,label})=>n.jsxs("th",{
+      scope:"col","aria-label":[project,block,label].filter(Boolean).join(" · "),children:[
+       n.jsx("span",{children:project}),
+       block||label?n.jsx("small",{children:[block,label].filter(Boolean).join(" · ")}):null
+      ]
+     },key))
     ]})}),
     n.jsx("tbody",{children:paymentPlanMonths.map((label,index)=>row(label,index+1))}),
     n.jsx("tfoot",{children:row("Итог за год",0)})
@@ -596,13 +630,14 @@ function PaymentPlan(props){
  const calendar=props.rows.find(row=>row.kind==="expectedPaymentCalendar"&&row.data.schemaVersion===1&&Array.isArray(row.data.schedule));
  const schedule=calendar?.data.schedule||[];
  const stage=calendar?.data.stage||[];
+ const stageColumns=paymentPlanStageColumns(stage);
  return n.jsxs("section",{className:"payment-plan",children:[
   calendar?.data.stageReviewPending?n.jsx("p",{className:"payment-plan-coverage",children:"В итог включены подтверждённые этапные платежи. Сверка остальных продолжается."}):null,
   n.jsxs("div",{className:"stage-payment-project-list",children:[
    ...[2027,2028].map(year=>n.jsx(PaymentPlanYear,{
     year,schedule:schedule.filter(row=>row.date.startsWith(String(year)+"-")),
     stage:stage.filter(row=>row.month.startsWith(String(year)+"-")),
-    onOpen:setSelection,available:!!calendar,stageReviewPending:!!calendar?.data.stageReviewPending
+    stageColumns,onOpen:setSelection,available:!!calendar,stageReviewPending:!!calendar?.data.stageReviewPending
    },year)),
    calendar?.data.pendingClients?n.jsx(PaymentPlanPending,{data:calendar.data.pendingClients},"pending-clients"):null
   ]}),
