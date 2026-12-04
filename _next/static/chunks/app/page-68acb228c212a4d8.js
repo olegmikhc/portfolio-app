@@ -1460,8 +1460,11 @@ async function l(path,options={}){
   for(let attempt=0;attempt<3;attempt++){
    const controller=new AbortController(),timeoutError=new Error("Рабочая база не ответила за 45 секунд. Попробуйте повторить загрузку."),timer=setTimeout(()=>controller.abort(timeoutError),45000);
    try{
-    const response=await portfolioRequestOnce(path,{...options,signal:controller.signal});
-    if([429,502,503,504].includes(response.status)&&attempt<2){await new Promise(resolve=>setTimeout(resolve,(attempt+1)*1500));continue}
+    let response=await portfolioRequestOnce(path,{...options,signal:controller.signal});
+    if(response.status===546){
+     response=await portfolioRequestOnce(path,{...options,signal:controller.signal},true);
+    }
+    if([429,502,503,504,546].includes(response.status)&&attempt<2){await new Promise(resolve=>setTimeout(resolve,(attempt+1)*1500));continue}
     workspaceHealthy=false;
     if(response.ok){try{const payload=await response.clone().json();workspaceHealthy=Array.isArray(payload.rows)&&!!payload.user}catch(error){if(controller.signal.aborted)throw controller.signal.reason||timeoutError}}
     return response;
@@ -1471,4 +1474,16 @@ async function l(path,options={}){
  })().finally(()=>{workspaceReadPromise=null});
  return (await workspaceReadPromise).clone();
 }
-async function portfolioRequestOnce(e,a={}){let{data:{session:t}}=await i().auth.getSession();if(!t)return new Response(JSON.stringify({error:"Войдите в систему.",signin:!0}),{status:401});let n=new Headers(a.headers);n.set("Authorization",`Bearer ${t.access_token}`);let s="https://zmqdlswimqvpfpfkruog.supabase.co/functions/v1/portfolio-api";return s&&n.set("apikey","sb_publishable_7fbhcHFvEBPZLFSJUZlHaQ_0fd6Hkl8"),fetch(s||e,{...a,headers:n,cache:"no-store"})}let r=e=>`/portfolio-app${e}`},6734:(e,a,t)=>{Promise.resolve().then(t.bind(t,1977))},7034:()=>{},8893:()=>{},9385:()=>{}},e=>{e.O(0,[697,339,716,844,347,158,358],()=>e(e.s=6734)),_N_E=e.O()}]);
+async function portfolioRequestOnce(path,options={},directRead=false){
+ const {data:{session}}=await i().auth.getSession();
+ if(!session)return new Response(JSON.stringify({error:"Войдите в систему.",signin:true}),{status:401});
+ const headers=new Headers(options.headers);
+ headers.set("Authorization","Bearer "+session.access_token);
+ headers.set("apikey","sb_publishable_7fbhcHFvEBPZLFSJUZlHaQ_0fd6Hkl8");
+ const base="https://zmqdlswimqvpfpfkruog.supabase.co";
+ if(directRead){
+  headers.set("Content-Type","application/json");
+  return fetch(base+"/rest/v1/rpc/portfolio_workspace_read",{method:"POST",body:"{}",headers,signal:options.signal,cache:"no-store"});
+ }
+ return fetch(base+"/functions/v1/portfolio-api",{...options,headers,cache:"no-store"});
+}let r=e=>`/portfolio-app${e}`},6734:(e,a,t)=>{Promise.resolve().then(t.bind(t,1977))},7034:()=>{},8893:()=>{},9385:()=>{}},e=>{e.O(0,[697,339,716,844,347,158,358],()=>e(e.s=6734)),_N_E=e.O()}]);
