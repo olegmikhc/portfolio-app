@@ -391,6 +391,7 @@ function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,availabl
  }
  const calendarCents=sumPlanCents(schedule),stageCents=sumPlanCents(stage);
  const format=cents=>available?paymentPlanAmount(cents):"—";
+ const rollover=stage.some(entry=>entry.forecast&&entry.sourceQuarter==="2026-Q4");
  return n.jsxs("tr",{children:[
   n.jsx("th",{scope:"row",children:label}),
   n.jsx("td",{children:format(calendarCents+stageCents)}),
@@ -399,7 +400,10 @@ function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,availabl
    "aria-haspopup":"dialog","aria-label":"Открыть график: "+label+(annual?" ":" · ")+year+", "+format(calendarCents)+" USD",
    onClick:()=>onOpen({label,year,schedule}),children:format(calendarCents)
   }):format(0)}),
-  n.jsx("td",{children:stageReviewPending&&!stage.length?"—":format(stageCents)}),
+  n.jsx("td",{children:rollover&&!annual?n.jsxs("div",{className:"payment-plan-stage-cell",children:[
+   n.jsx("strong",{children:format(stageCents)}),
+   n.jsx("small",{title:"Перенос с незавершённых этапов IV квартала 2026",children:"Прогноз"})
+  ]}):stageReviewPending&&!stage.length?"—":format(stageCents)}),
   ...projects.map(pair=>{
    const key=paymentPlanProjectKey(pair);
    return n.jsx("td",{children:annual&&groups.has(key)?paymentPlanAmount(sumPlanCents(groups.get(key))):paymentPlanStageCell(groups.get(key)||[])},key);
@@ -510,6 +514,82 @@ function PaymentPlanDetails({selection,calendar,canEdit,onSaved,onClose}){
   })
  ]});
 }
+const pendingPaymentColumns = [
+ ["date","Дата платежа","date"],["project","Проект"],["unit","Юнит"],
+ ["counterparty","Контрагент"],["cents","Сумма в валюте учёта","amount"],
+ ["originalDate","Исходная дата платежа","date"],["account","Аккаунт"],["status","Статус"],
+ ["additionalStatus","Доп. статус"],["transferDate","Перенос на дату","date"],
+ ["accountNote","Комментарий аккаунта"],["kateNote","Комментарий Кати"]
+];
+const pendingRefundColumns = [
+ ["project","Проект"],["unit","Юнит"],["priceCents","Цена","amount"],
+ ["totalCents","Всего к возврату","amount"],["remainingCents","Осталось вернуть","amount"],
+ ["returnedCents","Возвращено","amount"],["period","Условия возврата"]
+];
+function PendingClientTable({name,items,columns}){
+ if(!items.length)return null;
+ return n.jsx("div",{className:"payment-plan-pending-scroll",role:"region","aria-label":name,tabIndex:0,children:
+  n.jsxs("table",{className:"payment-plan-detail-table payment-plan-pending-table",children:[
+   n.jsx("thead",{children:n.jsx("tr",{children:columns.map(([key,label])=>n.jsx("th",{scope:"col",children:label},key))})}),
+   n.jsx("tbody",{children:items.map((item,index)=>n.jsx("tr",{children:columns.map(([key,,kind])=>{
+    const value=item[key];
+    const display=kind==="amount"&&Number.isSafeInteger(value)?paymentPlanAmount(value):
+     kind==="date"&&value?constructionDateText(value):value||"—";
+    return n.jsx("td",{className:kind==="amount"?"plan-nowrap plan-detail-money":kind==="date"?"plan-nowrap":undefined,children:display},key);
+   })},item.sourceRow||index))})
+  ]})
+ });
+}
+function PendingClientRow({client,isRefund}){
+ const items=isRefund?client.items:client.payments;
+ const total=isRefund?items.reduce((sum,item)=>sum+(item.remainingCents||0),0):client.cents;
+ const projects=isRefund?Array.from(new Set(items.map(item=>item.project).filter(Boolean))).join(", "):client.project;
+ const paymentsTotal=isRefund?null:sumPlanCents(items.filter(item=>Number.isSafeInteger(item.cents)));
+ return n.jsxs("details",{className:"payment-plan-pending-client",children:[
+  n.jsxs("summary",{children:[
+   n.jsx("span",{className:"pending-client-disclosure","aria-hidden":true,children:n.jsx(ep.A,{size:15})}),
+   n.jsxs("span",{className:"payment-plan-pending-name",children:[
+    n.jsx("strong",{children:client.name}),
+    projects?n.jsx("small",{children:projects}):null
+   ]}),
+   n.jsxs("span",{className:"payment-plan-pending-amount",children:[
+    n.jsx("strong",{children:Number.isSafeInteger(total)?paymentPlanAmount(total)+" USD":"—"}),
+    isRefund?n.jsx("small",{children:"Осталось вернуть"}):null
+   ]})
+  ]}),
+  n.jsxs("div",{className:"payment-plan-pending-client-body",children:[
+   !isRefund&&client.note?n.jsx("p",{children:client.note}):null,
+   !isRefund&&items.length&&paymentsTotal!==total?n.jsx("p",{children:"По строкам детализации "+paymentPlanAmount(paymentsTotal)+" USD"}):null,
+   n.jsx(PendingClientTable,{name:client.name,items,columns:isRefund?pendingRefundColumns:pendingPaymentColumns})
+  ]})
+ ]});
+}
+function PendingClientGroup({title,items,isRefund,id}){
+ const total=isRefund?items.reduce((sum,client)=>sum+client.items.reduce((subtotal,item)=>subtotal+(item.remainingCents||0),0),0):
+  items.reduce((sum,client)=>sum+(client.cents||0),0);
+ return n.jsxs("section",{className:"payment-plan-pending-group","aria-labelledby":id,children:[
+  n.jsxs("header",{children:[
+   n.jsx("h3",{id,children:title}),
+   n.jsx("strong",{children:paymentPlanAmount(total)+" USD"+(isRefund?" к возврату":"")})
+  ]}),
+  n.jsx("div",{children:items.map(client=>n.jsx(PendingClientRow,{client,isRefund},client.name))})
+ ]});
+}
+function PaymentPlanPending({data}){
+ const [open,setOpen]=C.useState(false);
+ return n.jsxs("details",{className:"panel stage-payment-project payment-plan-year payment-plan-pending",onToggle:event=>setOpen(event.currentTarget.open),children:[
+  n.jsxs("summary",{children:[
+   n.jsx("span",{className:"stage-project-disclosure","aria-hidden":true,children:n.jsx(ep.A,{size:20})}),
+   n.jsx("strong",{children:"Проблемные клиенты"}),
+   n.jsx("span",{className:"payment-plan-currency",children:"USD"})
+  ]}),
+  open?n.jsxs("div",{className:"payment-plan-pending-body",children:[
+   n.jsx(PendingClientGroup,{id:"pending-problems",title:"Проблемные платежи",items:data.problems}),
+   n.jsx(PendingClientGroup,{id:"pending-refunds",title:"Возвраты",items:data.refunds,isRefund:true})
+  ]}):null
+ ]});
+}
+
 function PaymentPlan(props){
  const [reviewOpen,setReviewOpen]=C.useState(false);
  const [selection,setSelection]=C.useState(null);
@@ -518,13 +598,14 @@ function PaymentPlan(props){
  const stage=calendar?.data.stage||[];
  return n.jsxs("section",{className:"payment-plan",children:[
   calendar?.data.stageReviewPending?n.jsx("p",{className:"payment-plan-coverage",children:"В итог включены подтверждённые этапные платежи. Сверка остальных продолжается."}):null,
-  n.jsx("div",{className:"stage-payment-project-list",children:
-   [2027,2028].map(year=>n.jsx(PaymentPlanYear,{
+  n.jsxs("div",{className:"stage-payment-project-list",children:[
+   ...[2027,2028].map(year=>n.jsx(PaymentPlanYear,{
     year,schedule:schedule.filter(row=>row.date.startsWith(String(year)+"-")),
     stage:stage.filter(row=>row.month.startsWith(String(year)+"-")),
     onOpen:setSelection,available:!!calendar,stageReviewPending:!!calendar?.data.stageReviewPending
-   },year))
-  }),
+   },year)),
+   calendar?.data.pendingClients?n.jsx(PaymentPlanPending,{data:calendar.data.pendingClients},"pending-clients"):null
+  ]}),
   selection&&calendar?n.jsx(PaymentPlanDetails,{
    selection,calendar,canEdit:props.canEdit,onSaved:props.onCalendarCommentSaved,onClose:()=>setSelection(null)
   }):null,
