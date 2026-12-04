@@ -375,13 +375,14 @@ const paymentPlanProjectKey = ([project,block])=>JSON.stringify([project,block||
 const sumPlanCents = rows=>rows.reduce((total,row)=>total+row.cents,0);
 const paymentPlanAmount = cents=>paymentPlanMoney.format(cents/100);
 function paymentPlanStageCell(entries){
- const labels=Array.from(new Set(entries.map(entry=>entry.stage).filter(Boolean)));
+ const labels=Array.from(new Set(entries.map(entry=>entry.stage).filter(Boolean)))
+  .map(label=>/^\d+$/.test(label)?"Этап "+label:label);
  return entries.length?n.jsxs("div",{className:"payment-plan-stage-cell",children:[
   n.jsx("strong",{children:paymentPlanAmount(sumPlanCents(entries))}),
   labels.length?n.jsx("small",{children:labels.join(" · ")}):null
  ]}):null;
 }
-function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,available,annual=false}){
+function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,available,stageReviewPending,annual=false}){
  const groups=new Map();
  for(const entry of stage){
   const key=paymentPlanProjectKey([entry.project,entry.block]);
@@ -395,17 +396,17 @@ function PaymentPlanMonthRow({label,schedule,stage,projects,onOpen,year,availabl
   n.jsx("td",{children:format(calendarCents+stageCents)}),
   n.jsx("td",{children:schedule.length?n.jsx("button",{
    type:"button",className:"payment-plan-amount-link",
-   "aria-haspopup":"dialog","aria-label":"Открыть график: "+label+(annual?" ":" · ")+year,
+   "aria-haspopup":"dialog","aria-label":"Открыть график: "+label+(annual?" ":" · ")+year+", "+format(calendarCents)+" USD",
    onClick:()=>onOpen({label,year,schedule}),children:format(calendarCents)
   }):format(0)}),
-  n.jsx("td",{children:format(stageCents)}),
+  n.jsx("td",{children:stageReviewPending&&!stage.length?"—":format(stageCents)}),
   ...projects.map(pair=>{
    const key=paymentPlanProjectKey(pair);
    return n.jsx("td",{children:annual&&groups.has(key)?paymentPlanAmount(sumPlanCents(groups.get(key))):paymentPlanStageCell(groups.get(key)||[])},key);
   })
  ]});
 }
-function PaymentPlanYear({year,schedule,stage,onOpen,available}){
+function PaymentPlanYear({year,schedule,stage,onOpen,available,stageReviewPending}){
  const titleId="payment-plan-year-"+year;
  const known=new Set(paymentPlanProjects.map(paymentPlanProjectKey));
  const extra=new Map();
@@ -417,7 +418,7 @@ function PaymentPlanYear({year,schedule,stage,onOpen,available}){
  const row=(label,month)=>{
   const key=year+"-"+String(month).padStart(2,"0");
   return n.jsx(PaymentPlanMonthRow,{
-   label,year,available,onOpen,projects,annual:!month,
+   label,year,available,stageReviewPending,onOpen,projects,annual:!month,
    schedule:month?schedule.filter(entry=>entry.date.startsWith(key)):schedule,
    stage:month?stage.filter(entry=>entry.month===key):stage
   },label);
@@ -521,7 +522,7 @@ function PaymentPlan(props){
    [2027,2028].map(year=>n.jsx(PaymentPlanYear,{
     year,schedule:schedule.filter(row=>row.date.startsWith(String(year)+"-")),
     stage:stage.filter(row=>row.month.startsWith(String(year)+"-")),
-    onOpen:setSelection,available:!!calendar
+    onOpen:setSelection,available:!!calendar,stageReviewPending:!!calendar?.data.stageReviewPending
    },year))
   }),
   selection&&calendar?n.jsx(PaymentPlanDetails,{
