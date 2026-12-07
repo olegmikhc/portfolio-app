@@ -1426,9 +1426,10 @@ function ConstructionStageTrigger({project,rows,unit}){
      n.jsx("thead",{children:n.jsx("tr",{children:["№","Этап","Статус","Срок по плану","Дата выполнения"].map(label=>n.jsx("th",{scope:"col",children:label},label))})}),
      n.jsx("tbody",{children:group.stages.map(stage=>{
       const data=stage.data,done=data.status==="Завершён",now=group.current.includes(stage),reported=!done&&Number(data.number)===active?.brief.stage;
+      const work=now&&constructionKnownCurrent.has(stage.id)?n.jsxs(n.Fragment,{children:[n.jsx("strong",{children:constructionKnownCurrent.get(stage.id)}),n.jsx("span",{children:data.name})]}):data.name;
       return n.jsxs("tr",{className:now||reported?"current":"",children:[
        n.jsx("td",{children:data.number}),
-       n.jsx("td",{children:now&&constructionKnownCurrent.has(stage.id)?n.jsxs(n.Fragment,{children:[n.jsx("strong",{children:constructionKnownCurrent.get(stage.id)}),n.jsx("span",{children:data.name})]}):data.name}),
+       n.jsxs("td",{children:[work,data.constructionSourceConflict?n.jsx("small",{className:"construction-stage-source-conflict",children:data.constructionSourceConflict}):null]}),
        n.jsx("td",{children:n.jsx("span",{className:"construction-row-status "+(done?"done":now||reported?"current":""),children:done?"✓ Выполнен":now?"Текущий этап":reported?"По сводке работ":data.status==="Не начат"?"Не начат":"Нет отметки"})}),
        n.jsx("td",{children:data.plannedPeriodText||constructionDateText(data.plannedDate)}),
        n.jsx("td",{children:done?constructionDateText(data.completedDate):"—"})
