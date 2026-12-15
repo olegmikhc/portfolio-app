@@ -1267,11 +1267,72 @@ function renderStageTracker(root,plan){
  select.add(new Option("Все проекты",""));
  projects.forEach(p=>select.add(new Option(p,p)));
  bar.append(metric,select);
+ const views=item("div","st-views");
+ views.setAttribute("role","group");
+ views.setAttribute("aria-label","Вид трекера");
+ const projectView=item("button","","По проектам");
+ const monthView=item("button","","Привязки по месяцам");
+ projectView.type=monthView.type="button";
+ views.append(projectView,monthView);
+ let monthly=false;
+ projectView.onclick=()=>{if(monthly){monthly=false;draw()}};
+ monthView.onclick=()=>{if(!monthly){monthly=true;draw()}};
+ const stageName=p=>p.stage?"Этап "+p.stage+(p.keys?" + ключи":""):"Ключи";
+ function descriptionFor(p){
+  const el=item("span","st-description",p.event);
+  if(p.deadlineText)el.append(item("span","st-due"," "+p.deadlineText));
+  if(p.stage&&p.keys)el.append(item("span","st-keys"," Передача ключей."));
+  return el;
+ }
+ function drawMonths(visible){
+  const groups=months.map(()=>[]);
+  for(const line of visible){
+   for(const point of line.points)groups[point.month-1].push({line,point});
+  }
+  groups.forEach((rows,i)=>{
+   if(!rows.length)return;
+   const group=item("details","st-period");
+   group.open=true;
+   const heading=item("summary","st-period-head");
+   heading.append(item("strong","",months[i]+" "+plan.year),item("strong","st-period-total",money(sum(rows.map(row=>row.point)))));
+   const columns=item("div","st-columns");
+   columns.setAttribute("aria-hidden","true");
+   for(const label of ["Проект и блок","Этап","Срок работ","Ожидается"])columns.append(item("span","",label));
+   group.append(heading,columns);
+   for(const {line,point} of rows){
+    const row=item("details","st-installment");
+    const top=item("summary","st-month-row");
+    const title=item("span","st-project",line.project);
+    if(line.block)title.append(item("span","st-part",line.block));
+    const label=item("span","st-label",stageName(point));
+    if(point.progress==="current"){
+     label.append(item("span","st-chip","Сейчас"));
+     row.classList.add("st-in-progress");
+    }
+    const date=item("span","st-date",point.deadline||"Срок не указан");
+    date.setAttribute("aria-label","Срок работ · "+date.textContent);
+    top.append(title,label,date,item("strong","st-month-money",money(point.amount)));
+    const detail=item("div","st-detail");
+    detail.append(descriptionFor(point));
+    if(point.note)detail.append(item("div","st-note",point.note));
+    row.append(top,detail);
+    group.append(row);
+   }
+   list.append(group);
+  });
+ }
+ const shortcuts=item("nav","st-now");
+ shortcuts.setAttribute("aria-label","Текущие этапы строительства");
  const list=item("div","st-list");
  function draw(){
   const visible=lines.filter(line=>!select.value||line.project===select.value);
   total.textContent=money(sum(visible.flatMap(line=>line.points)));
   list.replaceChildren();
+  shortcuts.replaceChildren(item("strong","st-now-label","Сейчас в работе"));
+  shortcuts.hidden=true;
+  projectView.setAttribute("aria-pressed",String(!monthly));
+  monthView.setAttribute("aria-pressed",String(monthly));
+  if(monthly){drawMonths(visible);return}
   for(const line of visible){
    const {project,block,points}=line;
    const card=item("section","st-card");
@@ -1285,7 +1346,7 @@ function renderStageTracker(root,plan){
    const detail=item("div","st-detail");
    detail.setAttribute("aria-live","polite");
    const buttons=points.map((p,i)=>{
-    const label=p.stage?"Этап "+p.stage+(p.keys?" + ключи":""):"Ключи";
+    const label=stageName(p);
     const button=item("button","st-point");
     button.type="button";
     const month=item("span","st-month",months[p.month-1]);
@@ -1302,7 +1363,6 @@ function renderStageTracker(root,plan){
     const price=item("strong","st-price",money(p.amount));
     button.append(month,dot,number,date,price);
     if(p.note)button.title=p.note;
-    if(p.note&&i===points.length-1)number.append(item("span","st-flag","!"));
     button.onclick=()=>{
      choose(i);
      if(rail.scrollWidth>rail.clientWidth){
@@ -1315,22 +1375,38 @@ function renderStageTracker(root,plan){
    function choose(index){
     const point=points[index];
     buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(index===j)));
-    const name=point.stage?"Этап "+point.stage+(point.keys?" + ключи":""):"Ключи";
     const event=item("div","st-event");
-    const description=item("span","st-description",point.event);
-    if(point.deadlineText)description.append(item("span","st-due"," "+point.deadlineText));
-    if(point.stage&&point.keys)description.append(item("span","st-keys"," Передача ключей."));
-    event.append(item("strong","",name),description);
+    event.append(item("strong","",stageName(point)),descriptionFor(point));
     detail.replaceChildren(event);
     if(point.note)detail.append(item("div","st-note",point.note));
    }
-   choose(Math.max(0,points.findIndex(p=>p.progress==="current")));
+   const currentIndex=points.findIndex(p=>p.progress==="current");
+   const stage=currentIndex>=0?points[currentIndex].stage:line.currentStage;
+   choose(Math.max(0,currentIndex));
+   if(stage){
+    const jump=item("button","st-jump",[project,block,"Этап "+stage].filter(Boolean).join(" · "));
+    jump.type="button";
+    shortcuts.hidden=false;
+    shortcuts.append(jump);
+    if(currentIndex<0){
+     const marker=item("span","st-offrail","Сейчас · Этап "+stage);
+     marker.title="Текущий этап строительства. На линии показаны этапы с платежами.";
+     title.append(marker);
+     head.tabIndex=-1;
+    }
+    jump.onclick=()=>{
+     const target=currentIndex<0?head:buttons[currentIndex];
+     if(currentIndex>=0)target.click();
+     target.focus({preventScroll:true});
+     target.scrollIntoView({block:"center",inline:"center"});
+    };
+   }
    card.append(head,rail,detail);
    list.append(card);
   }
  }
  select.onchange=draw;
- root.replaceChildren(bar,list);
+ root.replaceChildren(bar,views,shortcuts,list);
  draw();
 }
 function StageTracker({rows}){
@@ -1340,7 +1416,7 @@ function StageTracker({rows}){
   if(host.current&&plan?.lines?.length)renderStageTracker(host.current,plan);
  },[plan]);
  return n.jsxs("section",{className:"st-tracker",children:[
-  n.jsx("style",{children:".workspace.st-workspace{align-content:start;justify-content:flex-start;gap:16px;min-width:0}\n.st-workspace .page-heading{margin:0}\n.st-workspace .page-heading p:empty{display:none}\n.st-tracker,.st-content,.st-list,.st-card{min-width:0}\n.st-tracker{color:#17263e;font-variant-numeric:tabular-nums;--st-blue:#2054c7;--st-light:#edf4ff}\n.st-bar,.st-head,.st-metric,.st-head h2,.st-event{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n.st-bar,.st-head{justify-content:space-between}\n.st-bar{margin-bottom:14px}\n.st-metric span,.st-quarter{color:#566d8e;font-size:13px}\n.st-metric strong{font-size:21px;color:#1847a8;letter-spacing:-.4px}\n.st-choose{font:inherit;font-size:14px;min-width:210px;width:auto;height:37px;padding:0 12px;color:#203550;background:white;border:1px solid #ccd9eb;border-radius:9px}\n.st-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}\n.st-card{border-radius:14px;border:1px solid #d7e2f1;background:white;box-shadow:0 2px 5px #18396e05;overflow:hidden}\n.st-head{padding:15px 20px;border-bottom:1px solid #e6edf7}\n.st-head h2{font-size:18px;font-weight:700;margin:0;line-height:1.4;letter-spacing:-.25px;gap:9px}\n.st-block,.st-event strong{color:var(--st-blue);background:var(--st-light);font-weight:600;font-size:13px;line-height:1.45;letter-spacing:normal;padding:3px 10px;border-radius:7px}\n.st-sum{font-size:16px;color:#233a60}\n.st-rail{display:flex;position:relative;overflow:auto;padding:11px 14px;scroll-snap-type:x proximity;scroll-padding-inline:14px}\n.st-point{position:relative;display:flex;flex:1 0 145px;max-width:50%;flex-direction:column;align-items:center;gap:0;scroll-snap-align:center;border:none;background:white;color:inherit;border-radius:10px;padding:8px 0;cursor:pointer;font:inherit;line-height:1.4}\n.st-point:only-child{max-width:230px}\n.st-point:hover{background:#f5f8fd}\n.st-point[aria-pressed=true]{background:#f0f6ff}\n.st-point:focus-visible,.st-choose:focus-visible{outline:2px solid #396de0;outline-offset:-2px}\n.st-month{color:#41597d;font-size:13px;font-weight:600}\n.st-dot{width:100%;height:29px;display:grid;place-items:center;position:relative}\n.st-dot:before{position:absolute;content:\"\";width:100%;height:2px;background:#b6cefa;top:calc(50% - 1px)}\n.st-point:first-child .st-dot:before{left:50%;width:50%}\n.st-point:last-child .st-dot:before{right:50%;width:50%}\n.st-point:only-child .st-dot:before{display:none}\n.st-dot:after{content:\"\";height:12px;width:12px;box-sizing:border-box;border-radius:50%;border:3px solid #608de5;background:white;z-index:1}\n.st-point[aria-pressed=true] .st-dot:after{background:var(--st-blue);border-color:white;box-shadow:0 0 0 2px var(--st-blue),0 0 0 6px #d6e5ff;width:14px;height:14px}\n.st-point[aria-pressed=true] .st-month,.st-point[aria-pressed=true] .st-stage{color:#184bbc}\n.st-stage{font-size:14px}\n.st-quarter{font-size:12px;margin-top:2px}\n.st-price{font-size:15px;color:#194cae;white-space:nowrap;margin-top:6px}\n.st-detail{border-top:1px solid #e6eefb;padding:12px 20px;background:#f8faff;line-height:1.45;font-size:14px}\n.st-event{flex-wrap:nowrap;align-items:baseline;color:#253c5f}\n.st-event strong{white-space:nowrap;background:#e5efff}\n.st-flag{display:inline-block;background:#ffedc6;color:#905700;width:16px;line-height:16px;border-radius:50%;margin-left:5px;font-size:12px}\n.st-note{font-size:12px;color:#8c5310;margin-top:8px}\n@media(max-width:680px){\n.st-bar,.st-metric{align-items:flex-start;flex-direction:column;gap:6px}\n.st-choose{width:100%;margin-top:4px}\n.st-head,.st-detail{padding:12px}\n.st-head h2{font-size:16px}\n.st-head{gap:5px}\n.st-sum{font-size:14px}\n.st-rail{padding:7px;scroll-padding-inline:7px}\n.st-point{flex-basis:max(136px,50%)}\n.st-price{font-size:14px}\n.st-event{display:grid;gap:5px;justify-items:start}\n.st-detail{font-size:13px}\n}\n\n.st-description{min-width:0;overflow-wrap:anywhere;white-space:normal}\n.st-due{color:#455f80}\n.st-keys{font-weight:600}\n.st-current .st-stage,.st-next .st-stage{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}\n.st-chip{font-size:10px;line-height:16px;letter-spacing:0;font-weight:700;padding:0 5px;border-radius:6px;background:#08796e;color:#fff}\n.st-next .st-chip{background:transparent;color:#32655f;box-shadow:inset 0 0 0 1px #89bdb6}\n.st-point.st-current,.st-point.st-current:hover{background:#e6f7f3}\n.st-point.st-current[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px #32a799;background:#e0f6f1}\n.st-point.st-current .st-dot:after{background:#008578;border:2px solid white;box-shadow:0 0 0 2px #008578,0 0 0 6px #c2ebe3;width:14px;height:14px}\n.st-point.st-current :is(.st-stage,.st-month,.st-price){color:#08665f}\n@media(max-width:680px){.st-next .st-stage,.st-current .st-stage{font-size:12px}.st-chip{font-size:10px;padding:0 4px}}\n"}),
+  n.jsx("style",{children:".workspace.st-workspace{align-content:start;justify-content:flex-start;gap:16px;min-width:0}\n.st-workspace .page-heading{margin:0}\n.st-workspace .page-heading p:empty{display:none}\n.st-tracker,.st-content,.st-list,.st-card{min-width:0}\n.st-tracker{color:#17263e;font-variant-numeric:tabular-nums;--st-blue:#2054c7;--st-light:#edf4ff}\n.st-bar,.st-head,.st-metric,.st-head h2,.st-event{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\n.st-bar,.st-head{justify-content:space-between}\n.st-bar{margin-bottom:14px}\n.st-metric span,.st-quarter{color:#566d8e;font-size:13px}\n.st-metric strong{font-size:21px;color:#1847a8;letter-spacing:-.4px}\n.st-choose{font:inherit;font-size:14px;min-width:210px;width:auto;height:37px;padding:0 12px;color:#203550;background:white;border:1px solid #ccd9eb;border-radius:9px}\n.st-list{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}\n.st-card{border-radius:14px;border:1px solid #d7e2f1;background:white;box-shadow:0 2px 5px #18396e05;overflow:hidden}\n.st-head{padding:15px 20px;border-bottom:1px solid #e6edf7}\n.st-head h2{font-size:18px;font-weight:700;margin:0;line-height:1.4;letter-spacing:-.25px;gap:9px}\n.st-block,.st-event strong{color:var(--st-blue);background:var(--st-light);font-weight:600;font-size:13px;line-height:1.45;letter-spacing:normal;padding:3px 10px;border-radius:7px}\n.st-sum{font-size:16px;color:#233a60}\n.st-rail{display:flex;position:relative;overflow:auto;padding:11px 14px;scroll-snap-type:x proximity;scroll-padding-inline:14px}\n.st-point{position:relative;display:flex;flex:1 0 145px;max-width:50%;flex-direction:column;align-items:center;gap:0;scroll-snap-align:center;border:none;background:white;color:inherit;border-radius:10px;padding:8px 0;cursor:pointer;font:inherit;line-height:1.4}\n.st-point:only-child{max-width:230px}\n.st-point:hover{background:#f5f8fd}\n.st-point[aria-pressed=true]{background:#f0f6ff}\n.st-point:focus-visible,.st-choose:focus-visible{outline:2px solid #396de0;outline-offset:-2px}\n.st-month{color:#41597d;font-size:13px;font-weight:600}\n.st-dot{width:100%;height:29px;display:grid;place-items:center;position:relative}\n.st-dot:before{position:absolute;content:\"\";width:100%;height:2px;background:#b6cefa;top:calc(50% - 1px)}\n.st-point:first-child .st-dot:before{left:50%;width:50%}\n.st-point:last-child .st-dot:before{right:50%;width:50%}\n.st-point:only-child .st-dot:before{display:none}\n.st-dot:after{content:\"\";height:12px;width:12px;box-sizing:border-box;border-radius:50%;border:3px solid #608de5;background:white;z-index:1}\n.st-point[aria-pressed=true] .st-dot:after{background:var(--st-blue);border-color:white;box-shadow:0 0 0 2px var(--st-blue),0 0 0 6px #d6e5ff;width:14px;height:14px}\n.st-point[aria-pressed=true] .st-month,.st-point[aria-pressed=true] .st-stage{color:#184bbc}\n.st-stage{font-size:14px}\n.st-quarter{font-size:12px;margin-top:2px}\n.st-price{font-size:15px;color:#194cae;white-space:nowrap;margin-top:6px}\n.st-detail{border-top:1px solid #e6eefb;padding:12px 20px;background:#f8faff;line-height:1.45;font-size:14px}\n.st-event{flex-wrap:nowrap;align-items:baseline;color:#253c5f}\n.st-event strong{white-space:nowrap;background:#e5efff}\n.st-flag{display:inline-block;background:#ffedc6;color:#905700;width:16px;line-height:16px;border-radius:50%;margin-left:5px;font-size:12px}\n.st-note{font-size:12px;color:#8c5310;margin-top:8px}\n@media(max-width:680px){\n.st-bar,.st-metric{align-items:flex-start;flex-direction:column;gap:6px}\n.st-choose{width:100%;margin-top:4px}\n.st-head,.st-detail{padding:12px}\n.st-head h2{font-size:16px}\n.st-head{gap:5px}\n.st-sum{font-size:14px}\n.st-rail{padding:7px;scroll-padding-inline:7px}\n.st-point{flex-basis:max(136px,50%)}\n.st-price{font-size:14px}\n.st-event{display:grid;gap:5px;justify-items:start}\n.st-detail{font-size:13px}\n}\n\n.st-description{min-width:0;overflow-wrap:anywhere;white-space:normal}\n.st-due{color:#455f80}\n.st-keys{font-weight:600}\n.st-current .st-stage,.st-next .st-stage{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px}\n.st-chip{font-size:10px;line-height:16px;letter-spacing:0;font-weight:700;padding:0 5px;border-radius:6px;background:#08796e;color:#fff}\n\n.st-now:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin:0 0 14px}\n.st-now-label{font-size:13px;color:#125953;margin-right:3px}\n.st-jump,.st-offrail{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 10px;border-radius:8px;font-family:inherit;font-weight:600;font-size:12px;line-height:1.35;letter-spacing:normal}\n.st-jump{cursor:pointer;border:1px solid #66cbbc;background:#d7f7f2;color:#005f59;min-height:32px}\n.st-jump:before{content:\"\";width:8px;height:8px;border-radius:50%;background:#00897d;flex:none}\n.st-jump:hover{background:#b9f1ea;border-color:#00897d}\n.st-jump:focus-visible,.st-head:focus-visible{outline:2px solid #06796e;outline-offset:2px}\n.st-offrail{background:#007c72;color:#fff;padding:4px 8px}\n.st-next .st-chip{background:#e1ecff;color:#274e91;box-shadow:none}\n.st-point.st-current,.st-point.st-current:hover,.st-point.st-current[aria-pressed=true]{background:#007c72;color:#fff}\n.st-point.st-current[aria-pressed=true]{box-shadow:inset 0 0 0 2px #005d57}\n.st-point.st-current:focus-visible{outline:2px solid #fff;outline-offset:-4px}\n.st-point.st-current .st-dot:after{background:#fff;border:2px solid #007c72;box-shadow:0 0 0 2px #fff,0 0 0 6px #ffffff38;width:14px;height:14px}\n.st-point.st-current .st-dot:before{background:#8de4d9}\n.st-point.st-current .st-chip{background:#d7fff6;color:#005850;font-size:11px}\n.st-point.st-current :is(.st-stage,.st-month,.st-price,.st-quarter){color:#fff}\n@media(max-width:680px){.st-next .st-stage,.st-current .st-stage{font-size:12px}.st-chip{font-size:10px;padding:0 4px}.st-now:not([hidden]){gap:5px}.st-now-label{width:100%}.st-jump{font-size:11px;padding:5px 8px}}\n\n.st-content{container-type:inline-size}\n.st-views{display:inline-flex;max-width:100%;padding:3px;gap:3px;border-radius:10px;background:#e5ecf8;margin-bottom:14px}\n.st-views button{border:0;border-radius:8px;background:transparent;color:#38537c;cursor:pointer;font:inherit;font-weight:600;font-size:13px;line-height:1.3;padding:8px 13px}\n.st-views button:hover{background:#f5faff}\n.st-views [aria-pressed=true],.st-views [aria-pressed=true]:hover{background:var(--st-blue);color:white}\n.st-views button:focus-visible,.st-period summary:focus-visible{outline:2px solid #5590ed;outline-offset:-2px}\n.st-period{overflow:hidden;min-width:0;background:white;border:1px solid #d6e1f2;border-radius:13px}\n.st-period summary{list-style:none;cursor:pointer}\n.st-period summary::-webkit-details-marker{display:none}\n.st-period-head{display:flex;align-items:center;gap:12px;line-height:1.35;font-size:16px;background:#e9f1ff;color:#193d75;padding:12px 18px}\n.st-period-head:before,.st-month-row:before{content:\"\";display:block;width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg);color:#3e69b4;flex:none}\n.st-period[open]>.st-period-head:before,.st-installment[open]>.st-month-row:before{transform:rotate(45deg) translate(-1px,-1px)}\n.st-period-total{margin-left:auto;color:#154ab3;white-space:nowrap}\n.st-columns,.st-month-row{display:grid;grid-template-columns:minmax(0,2.4fr) minmax(120px,1fr) minmax(96px,.9fr) minmax(130px,1fr);align-items:center;gap:12px;padding:10px 18px 10px 38px;line-height:1.45}\n.st-columns{font-size:12px;font-weight:600;background:#f5f8fd;color:#556d90;padding-block:7px}\n.st-columns span:last-child,.st-month-money{text-align:right}\n.st-month-row{position:relative;font-size:14px;border-top:1px solid #e5edf7}\n.st-month-row:before{position:absolute;left:19px;width:6px;height:6px;border-width:0 1.5px 1.5px 0}\n.st-month-row:hover,.st-installment[open]>.st-month-row{background:#f5f9ff}\n.st-in-progress>.st-month-row{box-shadow:inset 4px 0 #008678}\n.st-project,.st-label{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-weight:600}\n.st-part,.st-date{font-size:13px;font-weight:400;color:#506689}\n.st-label{color:#23477f;font-size:13px}\n.st-month-money{color:#194cae;white-space:nowrap}\n@container(max-width:650px){\n .st-period-head{padding:11px 12px;font-size:14px;gap:9px}\n .st-columns{display:none}\n .st-month-row{grid-template-columns:1fr auto;gap:4px 6px;padding:10px 10px 10px 26px;font-size:13px}\n .st-month-row:before{left:10px}\n .st-project{grid-column:1/-1}\n .st-label{grid-column:1;grid-row:2}\n .st-date{grid-row:3;grid-column:1/-1;font-size:12px}\n .st-date:before{content:\"\u0421\u0440\u043e\u043a \u0440\u0430\u0431\u043e\u0442 \u00b7 \"}\n .st-month-money{grid-row:2;grid-column:2}\n .st-views button{font-size:12px;padding:8px}\n}\n@container(max-width:340px){\n .st-period-head{font-size:13px;flex-wrap:wrap}\n .st-month-row{display:flex;flex-wrap:wrap;align-items:center}\n .st-project,.st-date{width:100%}\n .st-month-money{margin-left:auto}\n .st-views button{padding:8px 6px}\n}\n"}),
   plan?.lines?.length?n.jsx("div",{ref:host,className:"st-content"}):n.jsx("p",{children:"План по этапам пока не загружен."})
  ]});
 }
