@@ -1092,6 +1092,7 @@ function ProjectSiteplan({project,units,onSelect,statusClass,statusLabel,legacy,
 const projectClientSearchCache=new WeakMap();function projectClientSearchText(project,rows){let out=projectClientSearchCache.get(rows);if(!out){out=new Map;const byId=new Map(rows.map(r=>[r.id,r])),add=(id,values)=>{if(!id)return;let a=out.get(id)||[];a.push(...values.filter(Boolean));out.set(id,a);},projectOf=r=>r.data.project||byId.get(r.data.block)?.data.project;for(const r of rows){if(r.kind==="project")add(r.id,[r.data.name]);else if(r.kind==="block")add(r.data.project,[r.data.name]);else if(r.kind==="unit")add(projectOf(r),[r.data.name,r.data.clientNameSource,r.data.clientSourceText]);else if(r.kind==="historicalUnit")add(r.data.project,[r.data.name,r.data.clientNames,r.data.destinationText]);else if(r.kind==="deal"){const u=byId.get(r.data.unit),c=byId.get(r.data.client);if(u&&c)add(projectOf(u),[c.data.name,c.data.firstName,c.data.lastName,c.data.fullName]);}}for(const [id,values]of out)out.set(id,values.join(" ").toLowerCase());projectClientSearchCache.set(rows,out);}return out.get(project.id)||String(project.data.name||"").toLowerCase();}
 
 function ClientUnitSearch({rows,query,onQuery,onOpen}){
+ const results=C.useRef(null);
  const normalize=input=>String(input??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
  const entries=C.useMemo(()=>{
   const byId=new Map(rows.map(record=>[record.id,record]));
@@ -1113,32 +1114,44 @@ function ClientUnitSearch({rows,query,onQuery,onOpen}){
    const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
    if(!clientName)continue;
    const unitLabel=projectFinanceUnitLabel(unit);
-   const location=[project.data.name,block?.data.name,unitLabel].filter(Boolean).join(" · ");
-   const text=normalize([clientName,fullName,firstName,lastName,deal.data.coBuyerNames,location].filter(Boolean).join(" "));
-   result.set(key,{deal,unit,clientName,location,text});
+   const projectLabel=[project.data.name,block?.data.name].filter(Boolean).join(" · ");
+   const primaryText=normalize([clientName,fullName,firstName,lastName,projectLabel,unitLabel].filter(Boolean).join(" "));
+   const coBuyers=String(deal.data.coBuyerNames||"").trim();
+   result.set(key,{deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,
+    text:[primaryText,normalize(coBuyers)].join(" ")});
   }
-  return [...result.values()];
+  return [...result.values()].sort((left,right)=>
+   left.clientName.localeCompare(right.clientName,"ru")||
+   left.projectLabel.localeCompare(right.projectLabel,"ru")||
+   left.unitLabel.localeCompare(right.unitLabel,"ru",{numeric:true}));
  },[rows]);
  const active=query.trim().length>=2;
  const tokens=normalize(query).trim().split(/\s+/);
  const matches=active?entries.filter(e=>tokens.every(token=>e.text.includes(token))):[];
- const open=match=>onOpen(match.unit,match.deal);
  return n.jsxs("section",{className:"client-unit-search","aria-label":"Поиск клиентов и юнитов",children:[
-  n.jsxs("div",{className:"search client-unit-search-input",children:[
-   n.jsx(ef.A,{size:18}),
-   n.jsx(q,{type:"search",value:query,onChange:event=>onQuery(event.target.value),
-    placeholder:"Поиск по имени клиента, проекту или юниту",
-    "aria-label":"Имя клиента, проект или юнит",
-    onKeyDown:event=>{
-     if(event.key==="Enter"&&matches.length===1){event.preventDefault();open(matches[0])}
-     if(event.key==="Escape"&&query){event.stopPropagation();onQuery("")}
-    }})
+  n.jsxs("form",{className:"client-unit-search-form",role:"search","aria-label":"Поиск по клиенту или юниту",
+   onSubmit:event=>{event.preventDefault();results.current?.focus()},children:[
+   n.jsxs("div",{className:"search client-unit-search-input",children:[
+    n.jsx(ef.A,{size:18}),
+    n.jsx(q,{type:"search",value:query,onChange:event=>onQuery(event.target.value),
+     placeholder:"Имя и фамилия клиента, проект или юнит",
+     "aria-label":"Имя клиента, проект или юнит",
+     onKeyDown:event=>{if(event.key==="Escape"&&query){event.stopPropagation();onQuery("")}}})
+   ]}),
+   n.jsx(F,{type:"submit",className:"client-unit-search-submit",disabled:!active,children:"Найти"})
   ]}),
-  active&&(matches.length?n.jsx("ul",{className:"client-unit-search-results",children:matches.map(match=>
-   n.jsx("li",{children:n.jsxs("button",{type:"button",onClick:()=>open(match),children:[
-    n.jsx("strong",{children:match.clientName}),
-    n.jsx("span",{children:match.location})
-   ]})},match.deal.id))}):n.jsx("p",{role:"status",children:"Подходящие карточки клиентов не найдены."}))
+  active&&n.jsxs("div",{className:"client-unit-search-output",ref:results,tabIndex:-1,role:"region","aria-label":"Карточки юнитов клиентов",children:[
+   n.jsx("p",{role:"status",children:matches.length
+    ?russianCount(matches.length,"карточка","карточки","карточек")
+    :"Подходящие карточки клиентов не найдены."}),
+   !!matches.length&&n.jsx("ul",{className:"client-unit-search-results",children:matches.map(match=>
+    n.jsx("li",{children:n.jsxs("button",{type:"button",onClick:()=>onOpen(match.unit,match.deal),children:[
+     n.jsx("strong",{children:match.unitLabel}),
+     n.jsx("span",{className:"client-unit-search-project",children:match.projectLabel}),
+     n.jsx("span",{className:"client-unit-search-client",children:tokens.every(token=>match.primaryText.includes(token))
+      ?match.clientName:match.coBuyers})
+    ]})},match.deal.id))})
+  ]})
  ]});
 }
 
