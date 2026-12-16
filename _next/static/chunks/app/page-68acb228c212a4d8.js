@@ -1427,9 +1427,9 @@ function renderStageTracker(root,plan,schedule){
  const views=item("div","st-views");
  views.setAttribute("role","group");
  views.setAttribute("aria-label","Вид трекера");
- const projectView=item("button","","По проектам");
+ const projectView=item("button","","Привязки по проектам");
  const monthView=item("button","","Привязки по месяцам");
- const scheduleView=item("button","","Платежи по графику");
+ const scheduleView=item("button","","Платежи по графику плюс привязки");
  const viewButtons={projects:projectView,stages:monthView,schedule:scheduleView};
  let view="projects";
  for(const [key,button] of Object.entries(viewButtons)){
