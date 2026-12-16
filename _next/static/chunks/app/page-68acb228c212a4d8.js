@@ -1101,24 +1101,29 @@ function ClientUnitSearch({rows,query,onQuery,onOpen}){
   const deals=rows.filter(record=>record.kind==="deal").sort((left,right)=>
    rank(left.data.status)-rank(right.data.status)||
    String(right.data.signatureDate||"").localeCompare(String(left.data.signatureDate||"")));
-  for(const deal of deals){
-   const client=byId.get(deal.data.client);
-   const unit=byId.get(deal.data.unit);
-   if(client?.kind!=="client"||unit?.kind!=="unit"||!unit.data.name)continue;
+  function add(client,unit,deal,coBuyers=""){
+   if(client?.kind!=="client"||unit?.kind!=="unit"||!unit.data.name)return;
    const block=byId.get(unit.data.block);
    const project=byId.get(unit.data.project||block?.data.project);
-   if(project?.kind!=="project")continue;
+   if(project?.kind!=="project")return;
    const key=client.id+"-"+unit.id;
-   if(result.has(key))continue;
+   if(result.has(key))return;
    const {name,fullName,firstName,lastName}=client.data;
    const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
-   if(!clientName)continue;
+   if(!clientName)return;
    const unitLabel=projectFinanceUnitLabel(unit);
    const projectLabel=[project.data.name,block?.data.name].filter(Boolean).join(" · ");
    const primaryText=normalize([clientName,fullName,firstName,lastName,projectLabel,unitLabel].filter(Boolean).join(" "));
-   const coBuyers=String(deal.data.coBuyerNames||"").trim();
-   result.set(key,{deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,
+   result.set(key,{key,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,
     text:[primaryText,normalize(coBuyers)].join(" ")});
+  }
+  for(const deal of deals)add(byId.get(deal.data.client),byId.get(deal.data.unit),deal,String(deal.data.coBuyerNames||"").trim());
+  for(const agreement of wholeHotelAgreementRows(rows)){
+   const client=byId.get(agreement.data.client);
+   for(const allocation of agreement.data.allocations){
+    const unit=byId.get(allocation.unit);
+    if(wholeHotelUnitAgreement(rows,unit)?.agreement.id===agreement.id)add(client,unit,null);
+   }
   }
   return [...result.values()].sort((left,right)=>
    left.clientName.localeCompare(right.clientName,"ru")||
@@ -1150,7 +1155,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen}){
      n.jsx("span",{className:"client-unit-search-project",children:match.projectLabel}),
      n.jsx("span",{className:"client-unit-search-client",children:tokens.every(token=>match.primaryText.includes(token))
       ?match.clientName:match.coBuyers})
-    ]})},match.deal.id))})
+    ]})},match.key))})
   ]})
  ]});
 }
@@ -1655,6 +1660,7 @@ async function refreshBudgetRows(){try{let response=await (0,H.St)("/api/workspa
 }
 function renderClientUnitSearch(){
  return n.jsx(ClientUnitSearch,{rows:z,query:es,onQuery:ei,onOpen:(unit,deal)=>{
+  if(!deal){eN(unit);return}
   eN(null);
   setSearchClientDeal(deal.id);
   i(unit.id);
