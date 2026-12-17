@@ -1111,9 +1111,246 @@ function PortfolioUnitTile({title,context,description,statusClass,statusLabel,pr
  ]});
 }
 
+function clientSearchDayNumber(date) {
+ if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+ const ms = Date.parse(date + "T00:00:00Z");
+ return Number.isFinite(ms) && new Date(ms).toISOString().slice(0,10) === date ? ms / 86400000 : null;
+}
+
+function clientSearchSourceDates(rows) {
+ const snapshot = sourceOverdueRecord(rows);
+ const dates = new Map();
+ const byId = new Map(rows.map(row => [row.id,row]));
+ for (const line of snapshot?.data.rows || []) {
+  const matches = line.typedDailyPointMatches || [];
+  if (!matches.length || !sourceOverdueActive(line) || line.classification === "invalidSourceDate") continue;
+  for (const match of matches) {
+   const id = match.payment;
+   if (!id) continue;
+   const payment = byId.get(id);
+   const deal = byId.get(match.dealId);
+   const date = line.dueDate;
+   const cents = Math.round(Number(line.amountUSD) * 100);
+   const valid = matches.length === 1 && clientSearchDayNumber(date) !== null &&
+    payment?.kind === "payment" && deal?.kind === "deal" && payment.data.deal === deal.id &&
+    match.unitId === deal.data.unit && match.clientId === deal.data.client &&
+    cents > 0 && cents === Math.round(y(rows,payment) * 100) &&
+    cents === Math.round(Number(match.pointRemaining) * 100);
+   // Multiple source rows for one payment cannot establish one schedule point.
+   dates.set(id, valid && !dates.has(id) ? {date, originalDue:clientSearchDayNumber(line.originalDateT) === null ? "" : line.originalDateT, classification:line.classification || ""} : null);
+  }
+ }
+ return dates;
+}
+
+function clientSearchUnitModel(rows,entry,sourceDates,today) {
+ const {deal,unit} = entry;
+ if (!deal || deal.data.unit !== unit?.id || !["Действует","Завершена"].includes(deal.data.status)) return null;
+ const totals = aD(rows,deal);
+ const day = clientSearchDayNumber(today);
+ const receiptsByPayment = new Map();
+ for (const row of totals.principalReceipts) {
+  if (row.data.status !== "Подтверждено") continue;
+  const id = row.data.payment;
+  if (!receiptsByPayment.has(id)) receiptsByPayment.set(id,[]);
+  receiptsByPayment.get(id).push(row);
+ }
+ const payments = [];
+ let scheduledCents = 0, overdueCents = 0, sourceCents = 0, uncertainDates = false;
+ for (const payment of totals.payments) {
+  const data = payment.data;
+  if (data.purpose === "Штраф" || isSupersededPayment(payment) ||
+      String(data.sourceKey || "").startsWith("budget-adjustment-anchor:") ||
+      ["Перевложены в новый Green Village","К перевложению"].includes(data.status)) continue;
+  const amount = budgetAmount(payment), remaining = y(rows,payment);
+  const contractDate = v(rows,payment);
+  const dueDay = clientSearchDayNumber(contractDate);
+  const due = dueDay === null ? "" : contractDate;
+  const evidence = sourceDates.get(payment.id);
+  const sourceDue = due ? "" : (evidence?.date || "");
+  const sourceOriginalDue = evidence?.originalDue || "", sourceClassification = evidence?.classification || "";
+  const sourceDay = clientSearchDayNumber(sourceDue);
+  const days = remaining > 0 && day !== null && dueDay !== null ? Math.max(0,day-dueDay) : null;
+  const sourceDays = remaining > 0 && day !== null && sourceDay !== null ? Math.max(0,day-sourceDay) : null;
+  const cents = Math.round(remaining * 100);
+  scheduledCents += cents;
+  if (days > 0) overdueCents += cents;
+  if (sourceDays > 0) sourceCents += cents;
+  if (remaining > 0 && !due) {
+   const stage = data.rule === "Этап" && rows.find(row=>row.kind==="stage" && row.id===data.stage);
+   if (!stage || stage.data.status === "Завершён") uncertainDates = true;
+  }
+  const receipts = (receiptsByPayment.get(payment.id) || []).sort((a,b)=>String(a.data.date||"").localeCompare(String(b.data.date||"")));
+  payments.push({payment,due,sourceDue,sourceOriginalDue,sourceClassification,month:data.month || "",amount,remaining,receipts,days,sourceDays});
+ }
+ const price = deal.data.price;
+ if(price===null||price===undefined||price===""||!Number.isFinite(Number(price)))totals.remaining=null;
+ const allocationReliable = price !== null && price !== undefined && price !== "" && Number.isFinite(Number(price)) &&
+  Number(price) >= 0 && scheduledCents === Math.round(totals.remaining*100);
+ payments.sort((a,b)=>(a.due||a.sourceDue||a.month||"9999").localeCompare(b.due||b.sourceDue||b.month||"9999") || a.payment.id.localeCompare(b.payment.id));
+ return {totals,payments,allocationReliable,uncertainDates,
+  overdue: day !== null && allocationReliable && !uncertainDates ? overdueCents/100 : null,
+  sourceOverdue: day !== null && allocationReliable && sourceCents > 0 ? sourceCents/100 : null};
+}
+
+function csMoney(value){
+ return Number.isFinite(value)?g(value)+" USD":"Нет данных";
+}
+function clientSearchText(value){
+ const cyrillic={а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"i",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"};
+ return String(value??"").toLowerCase().replace(/[а-яё]/g,char=>cyrillic[char]).normalize("NFD").replace(/\p{M}/gu,"");
+}
+function ClientSearchPayments({model}){
+ const payments=[...model.payments].sort((a,b)=>(a.due||a.sourceDue||a.month||"9999").localeCompare(b.due||b.sourceDue||b.month||"9999"));
+ return n.jsxs("details",{className:"client-search-payments",children:[
+  n.jsx("summary",{children:"График и поступления"}),
+  payments.length?n.jsx("ul",{children:payments.map(item=>{
+   const {payment,due,sourceDue,remaining,receipts}=item;
+   const scheduled=due?constructionDateText(due):sourceDue?constructionDateText(sourceDue)+" · Финансист":item.month?w(item.month):payment.data.rule==="Этап"?"По завершении этапа":"Дата уточняется";
+   return n.jsxs("li",{children:[
+    n.jsxs("div",{className:"cs-line",children:[n.jsx("strong",{children:scheduled}),n.jsx("b",{children:csMoney(item.amount)})]}),
+    n.jsx("small",{children:payment.data.name||"Платёж"}),
+    item.sourceOriginalDue&&item.sourceOriginalDue!==(due||sourceDue)&&n.jsx("small",{children:"Исходная дата по Финансисту · "+constructionDateText(item.sourceOriginalDue)}),
+    item.sourceClassification==="awaitingConditionsOrApprovedDates"&&n.jsx("small",{children:"Условия или перенос срока на согласовании"}),
+    n.jsx("small",{children:"К оплате · "+csMoney(remaining)}),
+    receipts.map(receipt=>n.jsxs("div",{className:"cs-receipt",children:[
+     n.jsx("span",{children:(receipt.data.method||"Деньги")+" · "+constructionDateText(receipt.data.date)}),
+     n.jsx("span",{children:csMoney(budgetAmount(receipt))})]},receipt.id))
+   ]},payment.id);
+  })}):n.jsx("p",{children:"График платежей пока отсутствует."})
+ ]});
+}
+function ClientSearchExpenses(){
+ return n.jsxs("details",{className:"client-search-expenses",children:[
+  n.jsxs("summary",{children:["Расходы по клиенту",n.jsx("small",{children:"Нет данных"})]}),
+  n.jsx("dl",{children:["Выплаты агентам","Бонусы ОП","Бонусы операционного отдела","Итого расходов"].map(label=>n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:label}),n.jsx("dd",{children:"Нет данных"})]},label))})
+ ]});
+}
+function ClientSearchUnitSummary({entry,model}){
+ const section=C.useRef(null);
+ function openDetail(label){
+  const selector=label==="Начислено штрафов"?".client-search-terms":".client-search-payments";
+  const detail=section.current?.querySelector(selector);
+  if(detail){detail.open=true;detail.querySelector("summary")?.focus();}
+ }
+ const deal=entry.deal;
+ const metrics=model?[
+  ["Внесено деньгами",model.totals.cash],["К оплате",model.totals.remaining],
+  ...(model.totals.credit?[["Зачтено",model.totals.credit]]:[]),
+  ...(model.totals.resaleCovered?[["Покрыто из перепродажи",model.totals.resaleCovered]]:[]),
+  ...(model.totals.forgiven?[["Прощено",model.totals.forgiven]]:[]),
+  ["Просрочено по договору",model.overdue],["Начислено штрафов",model.totals.penaltyAccrued]
+ ]:[];
+ const maxDays=model?.payments.reduce((m,p)=>Math.max(m,p.days||0),0);
+ const maxSourceDays=model?.payments.reduce((m,p)=>Math.max(m,p.sourceDays||0),0);
+ const shared=entry.agreement?.data;
+ return n.jsxs("section",{ref:section,className:"client-search-unit","data-unit":entry.unit.id,children:[
+  n.jsx("h4",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel}),
+  deal?.data.coBuyerNames&&n.jsx("small",{children:"Общий договор · "+entry.clientName+" / "+deal.data.coBuyerNames}),
+  model?n.jsxs(n.Fragment,{children:[
+   n.jsx("dl",{className:"cs-metrics",children:metrics.map(([label,value])=>n.jsxs("div",{children:[
+    n.jsx("dt",{children:label}),n.jsx("dd",{children:n.jsx("button",{type:"button",className:"cs-amount","aria-label":label+" · "+csMoney(value)+" · Подробнее",onClick:()=>openDetail(label),children:csMoney(value)})})]},label))}),
+   model.overdue>0&&maxDays>0&&n.jsx("p",{className:"cs-note",children:"Самый ранний непогашенный срок · "+russianCount(maxDays,"день","дня","дней")+" просрочки"}),
+   model.sourceOverdue>0&&n.jsxs("p",{className:"cs-note",children:["Просрочено по датам Финансиста · ",csMoney(model.sourceOverdue)," · до ",russianCount(maxSourceDays,"дня","дней","дней")]}),
+   (!model.allocationReliable||model.uncertainDates)&&n.jsx("small",{children:model.allocationReliable?"Договорные сроки части платежей требуют сверки.":"Распределение оплат по графику требует сверки."}),
+   n.jsx(ClientSearchPayments,{model}),n.jsx(ClientSearchPenalty,{deal,model})
+  ]}):shared?n.jsx("small",{children:"Расчёты ведутся по общему договору "+(shared.contractNumber||shared.name||"")+" на несколько юнитов."}):n.jsx("small",{children:deal?"Статус сделки · "+deal.data.status:"Действующая сделка не указана"})
+ ]},entry.key);
+}
+function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,onOpen,tokens,single}){
+ const [expanded,setExpanded]=C.useState(false);
+ const first=entries[0],visible=single||expanded;
+ const models=C.useMemo(()=>visible?entries.map(entry=>clientSearchUnitModel(rows,entry,sourceDates,today)):[],[visible,rows,entries,sourceDates,today]);
+ const agreements=[...new Set(entries.map(e=>e.agreement).filter(Boolean))];
+ const combined=models.length>1&&models.every(model=>model&&Number.isFinite(model.totals.remaining));
+ const totalFor=field=>models.reduce((sum,model)=>sum+Math.round(model.totals[field]*100),0)/100;
+ return n.jsxs("section",{className:"client-search-group",children:[
+  n.jsx("ul",{className:"client-unit-search-results",children:matches.map(match=>
+   n.jsx("li",{children:renderTile(match.unit,{
+    context:match.projectLabel,personLabel:"Клиент",personName:match.coBuyers&&!tokens.every(token=>match.primaryText.includes(token))?match.coBuyers:match.clientName,
+    onOpen:()=>onOpen(match.unit,match.deal)
+   })},match.key))}),
+  first.clientId&&n.jsxs("aside",{className:"client-search-summary","aria-label":"Сводка по клиенту",children:[
+   n.jsx("small",{className:"cs-caption",children:"Сводка по клиенту"}),
+   single?n.jsx("h3",{children:first.clientName}):n.jsxs("button",{type:"button","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:[first.clientName,n.jsx("span",{"aria-hidden":true,children:visible?"▴":"▾"})]}),
+   visible&&n.jsxs(n.Fragment,{children:[
+    combined&&n.jsxs("dl",{className:"cs-metrics cs-total",children:[
+     n.jsxs("div",{children:[n.jsx("dt",{children:"Всего внесено деньгами"}),n.jsx("dd",{children:csMoney(totalFor("cash"))})]}),
+     n.jsxs("div",{children:[n.jsx("dt",{children:"Всего к оплате"}),n.jsx("dd",{children:csMoney(totalFor("remaining"))})]})
+    ]}),
+    entries.map((entry,index)=>n.jsx(ClientSearchUnitSummary,{entry,model:models[index]},entry.key)),
+    agreements.map(agreement=>n.jsxs("details",{children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows})]},agreement.id)),
+    n.jsx(ClientSearchExpenses,{})
+   ]})
+  ]})
+ ]});
+}
+
+function ClientSearchPenalty({deal,model}){
+ const d=deal.data,totals=model.totals;
+ const terms=String(d.penaltyTerms||"").replace(/\s+/g," ").toLowerCase();
+ const number=value=>value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value):null;
+ const lines=[];
+ function line(label,value,key=label){
+  lines.push(n.jsxs("div",{children:[n.jsx("span",{children:label}),n.jsx("strong",{children:value})]},key));
+ }
+ const tiers=[];
+ for(const slot of [30,60,100]){
+  const percent=number(d["penalty"+slot+"Percent"]);
+  if(percent===null||percent<=0)continue;
+  const days=number(d["penalty"+slot+"Days"])??slot;
+  const explicit=d["penalty"+slot+"Boundary"];
+  const strictEvidence=new RegExp("(?:более(?: чем)?|свыше|превысила?)\\s+"+days+"(?=\\D|$)").test(terms);
+  const boundary=explicit==="От"||explicit==="Свыше"?explicit:strictEvidence?"Свыше":null;
+  tiers.push({slot,days,percent,boundary,base:d["penalty"+slot+"Base"]});
+ }
+ function eligible(days,tier){return Number.isFinite(days)&&tier.boundary&&(tier.boundary==="От"?days>=tier.days:days>tier.days)}
+ function threshold(tier){return (tier.boundary||"Порог")+" "+tier.days+" дней"}
+ const overdueTiers=tiers.filter(t=>t.slot!==100);
+ for(const t of overdueTiers){
+  const base=t.base==="Стоимость объекта"?" от цены объекта":t.base==="Просроченная сумма"?" от просроченного платежа":" · база уточняется";
+  line(threshold(t),t.percent+"%"+base+(d.penaltyAccrualPeriod==="В день"?" в день":d.penaltyAccrualPeriod==="В месяц"?" в месяц":""),t.slot);
+ }
+ const outstanding=model.payments.filter(p=>p.remaining>0);
+ const overdue=outstanding.filter(p=>p.days>0);
+ const active=overdueTiers.filter(t=>overdue.some(p=>eligible(p.days,t)));
+ const mode=d.penaltyTierMode;
+ const bases=new Set(active.map(t=>t.base));
+ let estimate=null;
+ if(overdue.length&&active.length&&model.overdue!=null&&!model.uncertainDates&&
+    overdueTiers.every(t=>t.boundary)&&bases.size===1&&
+    d.penaltyAccrualPeriod==="Разово"&&
+    (active.length===1||mode==="Заменяет"||mode==="Суммируется")&&
+    overdue.reduce((sum,p)=>sum+Math.round(p.remaining*100),0)<=Math.round(totals.remaining*100)){
+  const calc=(amount,reached)=>{
+   const rates=mode==="Заменяет"?[...reached].sort((a,b)=>b.days-a.days).slice(0,1):reached;
+   return rates.reduce((sum,t)=>sum+Math.round(amount*t.percent),0);
+  };
+  if(active[0].base==="Стоимость объекта"&&totals.price>0)estimate=calc(totals.price,active)/100;
+  if(active[0].base==="Просроченная сумма")estimate=overdue.reduce((sum,p)=>sum+calc(p.remaining,active.filter(t=>eligible(p.days,t))),0)/100;
+ }
+ if(estimate!=null)line("Расчёт по открытым платежам",csMoney(estimate));
+ if(totals.penaltyAccrued>0){
+  line("Начислено",csMoney(totals.penaltyAccrued));
+  line("Остаток штрафа",csMoney(totals.penaltyRemaining));
+ }else if(!overdueTiers.length)line("Условия штрафа","Нет данных");
+ const buyback=tiers.find(t=>t.slot===100);
+ if(buyback&&/расторг|расторжен/.test(terms)&&/компенсац|удержан/.test(terms)&&/покупной цены|стоимости объекта/.test(terms)){
+  const reached=outstanding.some(p=>eligible(p.days,buyback)||eligible(p.sourceDays,buyback));
+  const title="При расторжении · "+threshold(buyback).toLowerCase();
+  const explanation=buyback.percent+"% от цены объекта";
+  line(title,explanation+(reached&&totals.price>0?" · "+csMoney(Math.round(totals.price*buyback.percent)/100):""));
+ }
+ return n.jsxs("details",{className:"client-search-terms",children:[
+  n.jsx("summary",{children:"Штрафы · "+(totals.penaltyAccrued>0?"начислено "+csMoney(totals.penaltyAccrued):"начислений нет")}),...lines
+ ]});
+}
+
 function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  const results=C.useRef(null);
- const normalize=input=>String(input??"").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+ const normalize=clientSearchText;
+ const today=usePortfolioBaliDate();
+ const sourceDates=C.useMemo(()=>clientSearchSourceDates(rows),[rows]);
  const entries=C.useMemo(()=>{
   const byId=new Map(rows.map(record=>[record.id,record]));
   const rank=status=>["Действует","Завершена"].includes(status)?0:status==="Черновик"?2:1;
@@ -1121,7 +1358,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
   const deals=rows.filter(record=>record.kind==="deal").sort((left,right)=>
    rank(left.data.status)-rank(right.data.status)||
    String(right.data.signatureDate||"").localeCompare(String(left.data.signatureDate||"")));
-  function add(client,unit,deal,coBuyers=""){
+  function add(client,unit,deal,coBuyers="",agreement=null){
    if(client?.kind!=="client"||unit?.kind!=="unit"||!unit.data.name)return;
    const block=byId.get(unit.data.block);
    const project=byId.get(unit.data.project||block?.data.project);
@@ -1134,7 +1371,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    const unitLabel=projectFinanceUnitLabel(unit);
    const projectLabel=[project.data.name,block?.data.name].filter(Boolean).join(" · ");
    const primaryText=normalize([clientName,fullName,firstName,lastName,projectLabel,unitLabel].filter(Boolean).join(" "));
-   result.set(key,{key,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,
+   result.set(key,{key,clientId:client.id,agreement,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,
     text:[primaryText,normalize(coBuyers)].join(" ")});
   }
   for(const deal of deals)add(byId.get(deal.data.client),byId.get(deal.data.unit),deal,String(deal.data.coBuyerNames||"").trim());
@@ -1142,8 +1379,17 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    const client=byId.get(agreement.data.client);
    for(const allocation of agreement.data.allocations){
     const unit=byId.get(allocation.unit);
-    if(wholeHotelUnitAgreement(rows,unit)?.agreement.id===agreement.id)add(client,unit,null);
+    if(wholeHotelUnitAgreement(rows,unit)?.agreement.id===agreement.id)add(client,unit,null,"",agreement);
    }
+  }
+  const linked=new Set([...result.values()].map(entry=>entry.unit.id));
+  for(const unit of rows){
+   if(unit.kind!=="unit"||linked.has(unit.id)||!unit.data.name||unit.data.catalogExcluded==="Да"||unit.data.inventoryStatus==="Не существует")continue;
+   const block=byId.get(unit.data.block),project=byId.get(unit.data.project||block?.data.project);
+   if(project?.kind!=="project"||project.data.catalogExcluded==="Да"||project.data.recordType==="Исторический")continue;
+   const projectLabel=[project.data.name,block?.data.name].filter(Boolean).join(" · ");
+   const unitLabel=projectFinanceUnitLabel(unit),text=normalize(projectLabel+" "+unitLabel);
+   result.set(unit.id,{key:unit.id,clientId:null,unit,projectLabel,unitLabel,clientName:"",primaryText:text,text});
   }
   return [...result.values()].sort((left,right)=>
    left.clientName.localeCompare(right.clientName,"ru")||
@@ -1153,8 +1399,15 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  const active=query.trim().length>=2;
  const tokens=normalize(query).trim().split(/\s+/);
  const matches=active?entries.filter(e=>tokens.every(token=>e.text.includes(token))):[];
+ const groups=new Map();
+ for(const entry of matches){
+  if(!groups.has(entry.clientId))groups.set(entry.clientId,{matches:[],entries:[]});
+  groups.get(entry.clientId).matches.push(entry);
+ }
+ for(const entry of entries)if(entry.clientId)groups.get(entry.clientId)?.entries.push(entry);
+ if(groups.has(null))groups.get(null).entries=groups.get(null).matches;
  return n.jsxs("section",{className:"client-unit-search","aria-label":"Поиск клиентов и юнитов",children:[
-  n.jsx("label",{className:"client-unit-search-label",htmlFor:"portfolio-client-search",children:"Поиск клиента"}),
+  n.jsx("label",{className:"client-unit-search-label",htmlFor:"portfolio-client-search",children:"Поиск клиента или юнита"}),
   n.jsxs("form",{className:"client-unit-search-form",role:"search","aria-label":"Поиск по клиенту или юниту",
    onSubmit:event=>{
     event.preventDefault();
@@ -1174,11 +1427,8 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    n.jsx("p",{role:"status",children:matches.length
     ?russianCount(matches.length,"карточка","карточки","карточек")
     :"Подходящие карточки клиентов не найдены."}),
-   !!matches.length&&n.jsx("ul",{className:"client-unit-search-results",children:matches.map(match=>
-    n.jsx("li",{children:renderTile(match.unit,{
-     context:match.projectLabel,personLabel:"Клиент",personName:tokens.every(token=>match.primaryText.includes(token))?match.clientName:match.coBuyers,
-     onOpen:()=>onOpen(match.unit,match.deal)
-    })},match.key))})
+   [...groups].map(([id,group])=>n.jsx(ClientSearchGroup,{...group,rows,sourceDates,today,tokens,renderTile,onOpen,single:groups.size===1},id||"units-without-client"))
+
   ]})
  ]});
 }
