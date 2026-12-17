@@ -1417,8 +1417,8 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    n.jsxs("div",{className:"search client-unit-search-input",children:[
     n.jsx(ef.A,{size:18}),
     n.jsx(q,{id:"portfolio-client-search",type:"search",autoFocus:focusInput,value:query,onChange:event=>onQuery(event.target.value),
-     placeholder:"Имя и фамилия клиента, проект или юнит",
-     "aria-label":"Имя клиента, проект или юнит",
+     placeholder:"Имя или фамилия клиента, проект или юнит",
+     "aria-label":"Имя или фамилия клиента, проект или юнит",
      onKeyDown:event=>{if(event.key==="Escape"&&query){event.stopPropagation();onQuery("")}}})
    ]}),
    n.jsx(F,{type:"submit",className:"client-unit-search-submit",children:"Найти"})
