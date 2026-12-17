@@ -1093,10 +1093,10 @@ const projectClientSearchCache=new WeakMap();function projectClientSearchText(pr
 
 function SearchNavButton({active,onSelect}){
  const sidebar=eM();
- return n.jsx(eB,{children:n.jsxs(eO,{isActive:active,onClick:()=>{
+ return n.jsx(eB,{children:n.jsxs(eO,{className:"sidebar-search",isActive:active,"aria-label":"Поиск", "aria-description":"Клиент, проект или юнит",onClick:()=>{
   if(sidebar.isMobile)sidebar.setOpenMobile(false);
   onSelect();
- },children:[n.jsx(ef.A,{}),n.jsx("span",{children:"Поиск"})]})});
+ },children:[n.jsx(ef.A,{}),n.jsxs("span",{className:"sidebar-search-label",children:[n.jsx("span",{children:"Поиск"}),n.jsx("small",{children:"Клиент, проект или юнит"})]})]})});
 }
 
 function PortfolioUnitTile({title,context,description,statusClass,statusLabel,price,personLabel,personName,onOpen,style}){
