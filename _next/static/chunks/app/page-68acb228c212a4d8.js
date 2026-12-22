@@ -1001,7 +1001,62 @@ function sourceCashStartCaption(value){
  if(!Number.isFinite(date.getTime()))return "За всё время";
  return "С "+date.toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}).replace(/\s*г\.$/," года");
 }
-function SourceFinanceOverdueDetails({review,today,onClose}){
+function SourceFinanceOverdueDetails({snapshot,payments,today,onClose,contractualReview}){
+ const displayDate=value=>value?constructionDateText(value):"—";
+ const columns=["Клиент","Проект и юнит","Дата по плану","Остаток, USD","Вид платежа","Статус сверки","Подробности"];
+ const ordered=[...payments].sort((a,b)=>(a.invoiceDate||a.dueDate).localeCompare(b.invoiceDate||b.dueDate)||a.sourceRow-b.sourceRow);
+ return n.jsxs("div",{id:"source-finance-details",className:"source-finance-details",children:[
+  n.jsxs("div",{className:"source-finance-detail-heading",children:[
+   n.jsx("h3",{children:"Просроченная задолженность от клиентов"}),
+   n.jsx("button",{type:"button",className:"record-link",onClick:onClose,children:"Скрыть ×"})
+  ]}),
+  !snapshot?n.jsx("p",{className:"source-finance-context",children:"Данные о просроченных платежах пока не загружены."}):n.jsxs(n.Fragment,{children:[
+   n.jsxs("p",{className:"source-finance-context source-finance-overdue-meta",children:[
+    "На "+displayDate(today)+" · "+russianCount(payments.length,"платёж","платежа","платежей"),
+    snapshot.data.sourceDate&&" · Финансист от "+displayDate(snapshot.data.sourceDate),
+    today>(snapshot.data.coveredThrough||snapshot.data.asOfDate)?" · Ожидается свежая сверка":null
+   ]}),
+   !payments.length?n.jsx("p",{className:"source-finance-context",children:"На эту дату в расчёте нет просроченных платежей."}):
+   n.jsx("div",{className:"source-finance-table-scroll source-finance-overdue-scroll",tabIndex:0,role:"region","aria-label":"Список просроченных платежей",children:n.jsxs("table",{className:"source-finance-table source-finance-overdue-table",children:[
+    n.jsx("thead",{children:n.jsx("tr",{children:columns.map(title=>n.jsx("th",{scope:"col",children:title},title))})}),
+    n.jsx("tbody",{children:ordered.map(row=>{
+     const calculationDate=row.invoiceDate||row.dueDate;
+     const annotation=sourceOverdueAnnotation(snapshot,row.key);
+     return n.jsxs("tr",{children:[
+      n.jsx("td",{children:row.client||"—"}),
+      n.jsx("td",{children:row.projectUnit||row.projectGroup||"—"}),
+      n.jsxs("td",{children:[
+       n.jsx("time",{dateTime:row.dueDate||calculationDate,children:displayDate(row.dueDate||calculationDate)}),
+       row.invoiceDate&&row.dueDate&&row.invoiceDate!==row.dueDate&&n.jsx("small",{children:"Инвойс "+displayDate(row.invoiceDate)})
+      ]}),
+      n.jsx("td",{className:"amount",children:g(Number(row.amountUSD))}),
+      n.jsx("td",{children:row.stage?"Этап "+row.stage:row.scheduleType||row.article||"—"}),
+      n.jsx("td",{children:sourceOverdueClasses[row.classification]||"Требуется сверка"}),
+      n.jsxs("td",{children:[
+       row.originalDateT&&row.originalDateT!==row.dueDate&&n.jsx("small",{children:"Исходная дата "+displayDate(row.originalDateT)}),
+       row.verifiedContractDueDate&&row.verifiedContractDueDate!==row.dueDate&&n.jsx("small",{children:"По договору "+displayDate(row.verifiedContractDueDate)}),
+       annotation.reason!=="Не указана"&&n.jsx("small",{children:annotation.reason}),
+       annotation.comment&&n.jsx("small",{children:annotation.comment}),
+       n.jsx(SourceOverdueEvidence,{row})
+      ]})
+     ]},row.key);
+    })}),
+    n.jsx("tfoot",{children:n.jsxs("tr",{children:[
+     n.jsx("th",{scope:"row",colSpan:3,children:"Итого"}),
+     n.jsx("td",{className:"amount",children:g(sourceOverdueTotal(payments))}),
+     n.jsx("td",{colSpan:3})
+    ]})})
+   ]})})
+  ]}),
+  n.jsxs("details",{className:"project-finance-basis",children:[
+   n.jsx("summary",{className:"source-finance-calculation-toggle",children:"Просрочка по сверенным договорным срокам"}),
+   n.jsx(OverviewContractualOverdueDetails,{review:contractualReview,today})
+  ]})
+ ]});
+}
+
+
+function OverviewContractualOverdueDetails({review,today}){
  const [olderOnly,setOlderOnly]=C.useState(false);
  const [allVerified,setAllVerified]=C.useState(false);
  const showAll=allVerified||!review.ready;
@@ -1009,11 +1064,7 @@ function SourceFinanceOverdueDetails({review,today,onClose}){
  const extra=review.all.length>review.included.length;
  const columns=["Клиент","Проект и юнит","Договорный срок","Дней просрочки","К оплате, USD"];
  const sum=payments.reduce((value,item)=>value+item.remaining,0)/100;
- return n.jsxs("div",{id:"source-finance-details",className:"source-finance-details",children:[
-  n.jsxs("div",{className:"source-finance-detail-heading",children:[
-   n.jsx("h3",{children:"Просроченные платежи"}),
-   n.jsx("button",{type:"button",className:"record-link",onClick:onClose,children:"Скрыть ×"})
-  ]}),
+ return n.jsxs("div",{className:"overview-contractual-overdue",children:[
   n.jsxs("p",{className:"source-finance-context source-finance-overdue-meta",children:[
    "На "+constructionDateText(today)+" · "+russianCount(payments.length,"платёж","платежа","платежей"),
    showAll?" · По подтверждённым договорным срокам":" · Подтверждённая часть остатка в Финансисте"
@@ -1122,19 +1173,21 @@ function LegacyGreenReinvestmentDetails({balance,onClose}){
 function SourceFinanceSummary({rows}){
  const[detail,setDetail]=(0,C.useState)("");const today=usePortfolioBaliDate();const record=sourceFinanceSummaryRecord(rows);if(!record)return null;
  const data=record.data,greenBalance=data.legacyGreenReinvestmentBalance;
- const overdueReview=overviewContractualOverdue(rows,data,today);
- const overdueAmount=overdueReview.ready?overdueReview.included.reduce((sum,item)=>sum+item.remaining,0)/100:null;
+ const overdueSnapshot=sourceOverdueRecord(rows);
+ const overduePaymentsInTotal=sourceOverdueRowsOn(overdueSnapshot,today).filter(sourceOverdueActive);
+ const overdueAmount=overdueSnapshot?sourceOverdueTotal(overduePaymentsInTotal):null;
+ const overdueReview=detail==="overdue"?overviewContractualOverdue(rows,data,today):null;
  const showGreenBalance=greenBalance?.overviewReady===true&&Number.isFinite(greenBalance.amountUSD);
  const sourceSummaryV2=Number(data.schemaVersion)>=2,actualUrl=data.actualSourceUrl,planUrl=data.planSourceUrl||data.sourceUrl,checkedDate=sourceFinanceCheckedDate(data),hasFormula=[data.grossActualFourArticles,data.manualRetainedCash,data.noncashWithinActualFourArticles].every(value=>typeof value==="number"&&Number.isFinite(value)),metrics=[{key:"cash",field:"cashReceived",label:"Получено от клиентов",note:sourceCashStartCaption(data.cashStartDate)},{key:"expected",field:"expectedOther",label:"Осталось получить от клиентов",note:"По действующему плану"},...(showGreenBalance?[{key:"green",label:"К перевложению",note:legacyGreenVillageLabel+(greenBalance.partial?" · сверенная часть":"")}]:[])],items=sourceFinanceProjectRows(rows,data,detail),label=metrics.find(item=>item.key===detail)?.label;
  return n.jsxs("section",{className:"panel source-finance-summary","aria-label":"Расчёты с клиентами",children:[n.jsxs("div",{className:"source-finance-heading",children:[n.jsxs("div",{children:[n.jsx("h2",{children:"Расчёты с клиентами"}),checkedDate&&n.jsxs("p",{children:["Проверено ",n.jsx("time",{dateTime:checkedDate,children:formatSourceFinanceDate(checkedDate)})]})]}),sourceSummaryV2?n.jsxs("div",{style:{display:"flex",gap:"12px",flexWrap:"wrap"},children:[actualUrl&&n.jsx("a",{href:actualUrl,target:"_blank",rel:"noopener noreferrer",className:"record-link",children:"Фактические поступления ↗"}),planUrl&&n.jsx("a",{href:planUrl,target:"_blank",rel:"noopener noreferrer",className:"record-link",children:"План · Лист1 ↗"})]}):n.jsx("a",{href:data.sourceUrl,target:"_blank",rel:"noopener noreferrer",className:"record-link",children:"Открыть Лист1 ↗"})]}),n.jsx("div",{className:"source-finance-metrics",style:{"--source-finance-columns":metrics.length+1},children:[...metrics.map(metric=>n.jsxs("button",{type:"button",className:"source-finance-metric "+metric.key+(detail===metric.key?" selected":""),"aria-expanded":detail===metric.key,"aria-controls":"source-finance-details",onClick:()=>setDetail(detail===metric.key?"":metric.key),children:[n.jsx("span",{className:"source-finance-label",children:metric.label}),n.jsxs("strong",{children:metric.key==="green"&&!Number.isFinite(greenBalance?.amountUSD)?"—":[g(metric.key==="green"?greenBalance.amountUSD:Number(data[metric.field])),n.jsx("small",{children:" USD"})]}),n.jsx("span",{className:"source-finance-note",children:metric.note}),n.jsx("span",{className:"source-finance-arrow","aria-hidden":true})]},metric.key)),n.jsxs("button",{type:"button",className:"source-finance-metric overdue"+(detail==="overdue"?" selected":""),
   "aria-expanded":detail==="overdue","aria-controls":"source-finance-details",onClick:()=>setDetail(detail==="overdue"?"":"overdue"),children:[
-  n.jsx("span",{className:"source-finance-label",children:"Из них просрочено"}),
+  n.jsx("span",{className:"source-finance-label",children:"Просроченная задолженность от клиентов"}),
   n.jsxs("strong",{children:overdueAmount===null?"—":[g(overdueAmount),n.jsx("small",{children:" USD"})]}),
-  n.jsx("span",{className:"source-finance-note",children:overdueAmount===null?"Остатки сверяются":"По сверенным договорным срокам"}),
+  n.jsx("span",{className:"source-finance-note",children:overdueAmount===null?"Остатки сверяются":"Без старого Green Village. Сумма входит в плановые платежи."}),
   n.jsx("span",{className:"source-finance-arrow","aria-hidden":true})
- ]},"overdue")]}),detail==="overdue"?n.jsx(SourceFinanceOverdueDetails,{review:overdueReview,today,onClose:()=>setDetail("")}):detail==="green"?(showGreenBalance?n.jsx(LegacyGreenReinvestmentDetails,{balance:greenBalance,onClose:()=>setDetail("")}):null):detail&&n.jsxs("div",{id:"source-finance-details",className:"source-finance-details",children:[n.jsxs("div",{className:"source-finance-detail-heading",children:[n.jsx("h3",{children:label+(sourceSummaryV2?" · по проектам источников":" · по проектам из Лист1")}),n.jsx("button",{type:"button",className:"record-link",onClick:()=>setDetail(""),children:"Скрыть ×"})]}),detail==="cash"&&Number.isFinite(data.clientRefunds)&&n.jsxs("p",{className:"source-finance-context",children:["Поступления до возвратов. Возвраты клиентам по данным Финансиста — ",n.jsx("strong",{children:g(data.clientRefunds)+" USD"})]}),n.jsx("div",{className:"source-finance-table-scroll",children:n.jsxs("table",{className:"source-finance-table",children:[n.jsx("thead",{children:n.jsx("tr",{children:["Проект","Получено, USD","Ожидается, USD","Из них проблемная ДЗ, USD"].map(title=>n.jsx("th",{scope:"col",children:title},title))})}),n.jsx("tbody",{children:items.map(item=>n.jsxs("tr",{className:item.part?"source-finance-project-part":undefined,children:[n.jsxs("td",{children:[item.label,item.note&&n.jsx("small",{className:"source-finance-project-note",children:item.note})]}),...[item.cash,item.expected,item.problem].map((value,index)=>n.jsx("td",{className:"amount",children:Number.isFinite(value)?g(value):"—"},index))]},item.project))})]})}),n.jsx("p",{className:"source-finance-context",children:detail==="cash"?"Получено — исторический денежный приход, включая старый Green Village, до вычета возвратов. Перевложения и служебные переводы повторно деньгами не считаются.":"Учтены плановые платежи клиентов и проблемная задолженность. В платёжных планах без проблемной задолженности и старого Green Village — "+g(Number(data.expectedRegularOther))+" USD."})]}),detail==="expected"&&data.unpaidReview&&n.jsxs("details",{className:"source-finance-method",children:[n.jsx("summary",{children:"Проверенные неоплаченные суммы · уже включены в итог"}),n.jsxs("p",{children:[g(Number(data.unpaidReview.total))," USD по перечисленным юнитам уже входят в общую сумму выше. Повторного начисления нет. Статус «Плановый» означает, что деньги ещё не получены; срок оплаты может зависеть от этапа строительства."]}),n.jsx("div",{className:"source-finance-table-scroll",children:n.jsxs("table",{className:"source-finance-table",children:[n.jsx("thead",{children:n.jsx("tr",{children:["Проект / юнит","Клиент","Неоплачено, USD","Статус в Лист1"].map(t=>n.jsx("th",{scope:"col",children:t},t))})}),n.jsx("tbody",{children:(data.unpaidReview.items||[]).map(item=>n.jsxs("tr",{children:[n.jsx("td",{children:item.unit}),n.jsx("td",{children:item.client}),n.jsx("td",{className:"amount",children:g(Number(item.amount))}),n.jsx("td",{children:item.status})]},item.unit))})]})})]}),n.jsxs("details",{className:"source-finance-method source-finance-calculation",children:[n.jsx("summary",{className:"source-finance-calculation-toggle",children:"Подробности расчёта"}),n.jsxs("div",{children:[n.jsxs("p",{children:[n.jsx("strong",{children:"Получено от клиентов. "}),"Подтверждённые денежные поступления по Fact Payments. и отдельно сохранённые исторические оплаты; перевложения, зачёты и неденежные корректировки исключены."]}),n.jsxs("p",{children:[n.jsx("strong",{children:"Осталось получить от клиентов. "}),"Неоплаченные суммы по действующим проектам по актуальному «Лист1» после учёта подтверждённых оплат."]}),n.jsxs("p",{children:[n.jsx("strong",{children:"К перевложению по старому Green Village. "}),"Это оплаченные клиентами суммы, для которых ещё не завершены зачёт на другой юнит или возврат."]}),n.jsxs("p",{children:[
-  n.jsx("strong",{children:"Из них просрочено. "}),
-  "Неоплаченные суммы по сверенным договорным срокам. Дни считаются со следующего дня после срока оплаты."
+ ]},"overdue")]}),detail==="overdue"?n.jsx(SourceFinanceOverdueDetails,{snapshot:overdueSnapshot,payments:overduePaymentsInTotal,today,onClose:()=>setDetail(""),contractualReview:overdueReview}):detail==="green"?(showGreenBalance?n.jsx(LegacyGreenReinvestmentDetails,{balance:greenBalance,onClose:()=>setDetail("")}):null):detail&&n.jsxs("div",{id:"source-finance-details",className:"source-finance-details",children:[n.jsxs("div",{className:"source-finance-detail-heading",children:[n.jsx("h3",{children:label+(sourceSummaryV2?" · по проектам источников":" · по проектам из Лист1")}),n.jsx("button",{type:"button",className:"record-link",onClick:()=>setDetail(""),children:"Скрыть ×"})]}),detail==="cash"&&Number.isFinite(data.clientRefunds)&&n.jsxs("p",{className:"source-finance-context",children:["Поступления до возвратов. Возвраты клиентам по данным Финансиста — ",n.jsx("strong",{children:g(data.clientRefunds)+" USD"})]}),n.jsx("div",{className:"source-finance-table-scroll",children:n.jsxs("table",{className:"source-finance-table",children:[n.jsx("thead",{children:n.jsx("tr",{children:["Проект","Получено, USD","Ожидается, USD","Из них проблемная ДЗ, USD"].map(title=>n.jsx("th",{scope:"col",children:title},title))})}),n.jsx("tbody",{children:items.map(item=>n.jsxs("tr",{className:item.part?"source-finance-project-part":undefined,children:[n.jsxs("td",{children:[item.label,item.note&&n.jsx("small",{className:"source-finance-project-note",children:item.note})]}),...[item.cash,item.expected,item.problem].map((value,index)=>n.jsx("td",{className:"amount",children:Number.isFinite(value)?g(value):"—"},index))]},item.project))})]})}),n.jsx("p",{className:"source-finance-context",children:detail==="cash"?"Получено — исторический денежный приход, включая старый Green Village, до вычета возвратов. Перевложения и служебные переводы повторно деньгами не считаются.":"Учтены плановые платежи клиентов и проблемная задолженность. В платёжных планах без проблемной задолженности и старого Green Village — "+g(Number(data.expectedRegularOther))+" USD."})]}),detail==="expected"&&data.unpaidReview&&n.jsxs("details",{className:"source-finance-method",children:[n.jsx("summary",{children:"Проверенные неоплаченные суммы · уже включены в итог"}),n.jsxs("p",{children:[g(Number(data.unpaidReview.total))," USD по перечисленным юнитам уже входят в общую сумму выше. Повторного начисления нет. Статус «Плановый» означает, что деньги ещё не получены; срок оплаты может зависеть от этапа строительства."]}),n.jsx("div",{className:"source-finance-table-scroll",children:n.jsxs("table",{className:"source-finance-table",children:[n.jsx("thead",{children:n.jsx("tr",{children:["Проект / юнит","Клиент","Неоплачено, USD","Статус в Лист1"].map(t=>n.jsx("th",{scope:"col",children:t},t))})}),n.jsx("tbody",{children:(data.unpaidReview.items||[]).map(item=>n.jsxs("tr",{children:[n.jsx("td",{children:item.unit}),n.jsx("td",{children:item.client}),n.jsx("td",{className:"amount",children:g(Number(item.amount))}),n.jsx("td",{children:item.status})]},item.unit))})]})})]}),n.jsxs("details",{className:"source-finance-method source-finance-calculation",children:[n.jsx("summary",{className:"source-finance-calculation-toggle",children:"Подробности расчёта"}),n.jsxs("div",{children:[n.jsxs("p",{children:[n.jsx("strong",{children:"Получено от клиентов. "}),"Подтверждённые денежные поступления по Fact Payments. и отдельно сохранённые исторические оплаты; перевложения, зачёты и неденежные корректировки исключены."]}),n.jsxs("p",{children:[n.jsx("strong",{children:"Осталось получить от клиентов. "}),"Неоплаченные суммы по действующим проектам по актуальному «Лист1» после учёта подтверждённых оплат."]}),n.jsxs("p",{children:[n.jsx("strong",{children:"К перевложению по старому Green Village. "}),"Это оплаченные клиентами суммы, для которых ещё не завершены зачёт на другой юнит или возврат."]}),n.jsxs("p",{children:[
+  n.jsx("strong",{children:"Просроченная задолженность от клиентов. "}),
+  "Плановые остатки Финансиста старше 30 календарных дней. Подтверждённые договорные сроки доступны в расшифровке карточки."
  ]})]})]})]});
 }
 
