@@ -2350,11 +2350,12 @@ function WholeHotelProjectAgreements({project,rows}){
  },agreement.id))}):null;
 }
 
-const unitCardScales=[100,75,50,25];
+const unitCardScales=[100,75,50];
 const unitCardScaleKey="portfolio-v2-unit-card-scale";
 function readUnitCardScale(){
  try{
   const value=Number(localStorage.getItem(unitCardScaleKey));
+  if(value===25)return 50;
   return unitCardScales.includes(value)?value:100;
  }catch{return 100;}
 }
