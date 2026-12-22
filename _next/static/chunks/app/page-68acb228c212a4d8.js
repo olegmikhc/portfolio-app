@@ -914,7 +914,7 @@ function OverviewMonthlyReceipts({rows}){
    n.jsx("progress",{max:100,value:Math.min(progress,100),"aria-label":"Выполнение плана","aria-valuetext":progressLabel})
   ]}),
   n.jsx("p",{className:"overview-monthly-note",children:factThrough?[
-   "Платежи учтены по ",n.jsx("time",{dateTime:factThrough,children:constructionDateText(factThrough)})
+   "Поступления учтены по ",n.jsx("time",{dateTime:factThrough,children:constructionDateText(factThrough)})
   ]:plan===null||received===null?"Ожидается сверка за текущий месяц":"За этот месяц пока нет очередных платежей"})
  ]});
 }
