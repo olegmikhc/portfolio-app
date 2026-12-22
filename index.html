@@ -339,32 +339,28 @@
 </style>
 <style id="client-unit-search">
 [data-slot="sidebar-content"]>.nav-caption{padding-block:0 18px}
-[data-slot="sidebar-menu-item"]:has(>button.sidebar-search){margin-block-end:9px}
+[data-slot="sidebar-menu-item"]:has(>button.sidebar-search){margin-block-end:8px}
 button.sidebar-search[data-slot="sidebar-menu-button"]{
- width:calc(100% + 6px);margin-inline:-3px;height:32px;padding:0 10px;gap:8px;
- border:1px solid rgba(165,188,218,.24);border-radius:10px;background:#1c2a3e;color:#eef3fa;
- box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
- transition:background-color 150ms ease,border-color 150ms ease,color 150ms ease;
+ height:37px;background:rgba(174,195,227,.065);
+ transition:background-color 150ms ease,color 150ms ease;
 }
-button.sidebar-search[data-slot="sidebar-menu-button"]>svg{width:15px;height:15px;flex:none;margin:0;stroke-width:1.65;color:#a6b7cf}
-button.sidebar-search[data-slot="sidebar-menu-button"]:hover{background:#243449;border-color:#52637c}
-button.sidebar-search[data-slot="sidebar-menu-button"][data-active="true"]{
- background:#273951;border-color:#637b9c;color:#f5f8ff;box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
-}
-button.sidebar-search[data-slot="sidebar-menu-button"]:focus-visible{outline:2px solid #93b5ff;outline-offset:2px}
-.sidebar-search .sidebar-search-label{display:flex;min-width:0;align-items:baseline;gap:7px;white-space:nowrap;line-height:16px;font-size:13px;font-weight:550}
-.sidebar-search-label small{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:14px;font-weight:400;color:#b2c0d3}
-[data-collapsible="icon"] button.sidebar-search[data-slot="sidebar-menu-button"]{width:32px;margin-inline:0;justify-content:center;padding:0}
+button.sidebar-search[data-slot="sidebar-menu-button"]:hover{background:#1d2d46}
+button.sidebar-search[data-slot="sidebar-menu-button"][data-active="true"]{background:#26395a}
+.sidebar-search .sidebar-search-label{display:flex;min-width:0;align-items:baseline;gap:8px;white-space:nowrap}
+.sidebar-search-label small{min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.72rem;line-height:1.3;font-weight:400;color:#a6b6cc}
+[data-collapsible="icon"] button.sidebar-search[data-slot="sidebar-menu-button"]{height:32px;justify-content:center;padding:0}
+[data-collapsible="icon"] button.sidebar-search[data-slot="sidebar-menu-button"]>svg{margin:0}
 [data-collapsible="icon"] .sidebar-search .sidebar-search-label{display:none}
 
-.workspace.workspace-client-search:has(>.client-unit-search):not(:has(.client-unit-search-output)){
- margin-block-start:clamp(0px, calc(24svh - 115px), 105px);
-}
-.client-unit-search{display:grid;gap:8px;width:100%;max-width:920px;min-width:0;padding:12px 14px;background:#f5f8ff;border:1px solid #d4e0f0;border-radius:12px}
-.client-unit-search-label{font-size:14px;font-weight:650;color:#203550}
-.client-unit-search-form{display:flex;align-items:center;gap:8px;width:100%;max-width:700px}
+.workspace.workspace-client-search{margin-block:0 auto}
+.workspace-client-search>.page-heading{margin-bottom:20px}
+.client-unit-search{display:grid;gap:14px;width:100%;min-width:0}
+.client-unit-search-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.client-unit-search-form{display:flex;align-items:center;gap:8px;width:100%;max-width:680px}
 .client-unit-search .client-unit-search-input{width:100%;min-width:0;max-width:none}
-.client-unit-search-input input{width:100%;min-width:0}
+.client-unit-search-input>svg{pointer-events:none}
+.client-unit-search-input input{width:100%;min-width:0;font-size:14px;box-shadow:none;border-color:#c9d6e7}
+.client-unit-search-input input:focus-visible{outline:2px solid #7ea3eb;outline-offset:1px;box-shadow:none}
 .client-unit-search-submit{height:41px;flex:none}
 .client-unit-search-output{display:grid;gap:8px;width:100%;max-width:920px}
 .client-unit-search-output:focus,.client-unit-search-results button:focus-visible{outline:2px solid #5590ed;outline-offset:2px;border-radius:8px}
