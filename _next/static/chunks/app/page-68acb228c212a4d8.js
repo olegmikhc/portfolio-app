@@ -2255,9 +2255,10 @@ function renderClientUnitSearch(){
 function renderWorkspaceNavItem([section,label,Icon]){
  const counts=section==="discrepancies"?workspaceDiscrepancyCounts(e1("discrepancy")):null;
  const unresolved=counts?.open||0;
+ const demo=section==="stage-payments"||section==="clients-platform";
  return n.jsx(eB,{children:n.jsxs(eO,{
-  isActive:A===section,className:section==="stage-payments"?"payment-plan-nav":undefined,onClick:()=>eZ(section),children:[
-   n.jsx(Icon,{}),section==="stage-payments"?n.jsxs("span",{children:["Ожидаемые платежи 2027",n.jsx("small",{className:"payment-plan-demo",children:" (демо-версия)"})]}):n.jsx("span",{children:label}),
+  isActive:A===section,className:demo?"demo-workspace-nav":undefined,onClick:()=>eZ(section),children:[
+   n.jsx(Icon,{}),demo?n.jsxs("span",{className:"demo-nav-label",children:[label.replace(/ \(демо-версия\)$/,""),n.jsx("small",{className:"demo-nav-caption",children:" (демо-версия)"})]}):n.jsx("span",{children:label}),
    unresolved>0&&n.jsx("span",{className:"discrepancy-count",title:workspaceDiscrepancyCountLabel(counts),"aria-label":workspaceDiscrepancyCountLabel(counts),children:unresolved})
   ]
  })},section);
