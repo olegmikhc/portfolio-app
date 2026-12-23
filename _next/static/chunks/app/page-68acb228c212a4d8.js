@@ -2641,13 +2641,13 @@ function PortfolioInventorySummary({rows,units,projects,blocks}){
   ["Всего юнитов",units,"all"],
   ["Продано первично",primary,"sold","По текущим статусам и истории сделок"],
   ["Перепродано",resold,"resale-contract","Подтверждено документами или расчётами"],
-  ["Выставлено на перепродажу",listed,"resale",relisted?"Из них ранее перепродано · "+g(relisted):""],
-  ["Свободно",ofStatus("Свободен"),"available"],
   ["Бронь оплачена",ofStatus("Бронь"),"booked"],
   [aI("Резерв под перевложение"),ofStatus("Резерв под перевложение"),"transfer-reserved"],
-  ["Предварительная бронь",ofStatus("Предварительная бронь"),"booked"],
-  [aI("Резерв"),ofStatus("Резерв"),"reserved"],
   [aI("Резерв владельцев"),ofStatus("Резерв владельцев"),"reserved"],
+  ["Предварительная бронь",ofStatus("Предварительная бронь"),"booked"],
+  ["Свободно",ofStatus("Свободен"),"available"],
+  ["Выставлено на перепродажу",listed,"resale",relisted?"Из них ранее перепродано · "+g(relisted):""],
+  [aI("Резерв"),ofStatus("Резерв"),"reserved"],
   ["Статус не определён",units.filter(unitSaleStatusPending),"unknown"]
  ];
  return n.jsxs("section",{className:"portfolio-unit-summary","aria-label":"Сводка юнитов по всем проектам",children:[
