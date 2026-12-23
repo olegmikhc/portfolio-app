@@ -2623,7 +2623,7 @@ function unitStatusCounts(units){
   const status=unitDisplayStatus(unit)||"Не определён";
   counts.set(status,(counts.get(status)||0)+1);
  }
- return ["Продан","Свободен","Бронь","Предварительная бронь","Перепродажа","Резерв под перевложение","Резерв владельцев","Резерв","Не определён"]
+ return ["Продан","Свободен","Перепродажа","Бронь","Резерв владельцев","Предварительная бронь","Резерв под перевложение","Резерв","Не определён"]
   .filter(status=>counts.get(status)).map(status=>({status,count:counts.get(status)}));
 }
 function unitStatusLegend(units,rows){
