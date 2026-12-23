@@ -2645,7 +2645,7 @@ function PortfolioInventorySummary({rows,units,projects,blocks}){
   [aI("Резерв под перевложение"),ofStatus("Резерв под перевложение"),"transfer-reserved"],
   [aI("Резерв владельцев"),ofStatus("Резерв владельцев"),"reserved"],
   ["Предварительная бронь",ofStatus("Предварительная бронь"),"booked"],
-  ["Свободно",ofStatus("Свободен"),"available"],
+  ["Свободно",ofStatus("Свободен"),"available","Первичная продажа девелопера"],
   ["Выставлено на перепродажу",listed,"resale",relisted?"Из них ранее перепродано · "+g(relisted):""],
   [aI("Резерв"),ofStatus("Резерв"),"reserved"],
   ["Статус не определён",units.filter(unitSaleStatusPending),"unknown"]
