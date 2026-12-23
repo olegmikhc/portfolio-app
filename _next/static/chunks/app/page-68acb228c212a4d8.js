@@ -665,12 +665,17 @@ function PaymentPlanYear({year,schedule,stage,stageColumns,onOpen,available,stag
     ]}),
     n.jsx("thead",{children:n.jsx("tr",{children:[
      ...paymentPlanColumns.map(label=>n.jsx("th",{scope:"col",children:label},label)),
-     ...stageColumns.map(({key,project,block,label})=>n.jsxs("th",{
-      scope:"col","aria-label":[project,block,label].filter(Boolean).join(" · "),children:[
-       n.jsx("span",{children:project}),
-       block||label?n.jsx("small",{children:[block,label].filter(Boolean).join(" · ")}):null
-      ]
-     },key))
+     ...stageColumns.map(({key,project,block,label})=>{
+      const village=block===pandawaDreamVillage.name;
+      const title=village?block:project;
+      const subtitle=[village?null:block,label].filter(Boolean).join(" · ");
+      return n.jsxs("th",{
+       scope:"col","aria-label":[title,subtitle].filter(Boolean).join(" · "),children:[
+        n.jsx("span",{children:title}),
+        subtitle?n.jsx("small",{children:subtitle}):null
+       ]
+      },key);
+     })
     ]})}),
     n.jsx("tbody",{children:paymentPlanQuarters.flatMap(quarterRows)}),
     n.jsx("tfoot",{children:row("total","Итог за год",schedule,stage,{annual:true})})
@@ -2073,8 +2078,10 @@ function renderStageTracker(root,plan,schedule){
    for(const {line,point} of rows){
     const row=item("details","st-installment");
     const top=item("summary","st-month-row");
-    const title=item("span","st-project",line.project);
-    if(line.block)title.append(item("span","st-part",pandawaDreamBlockLabel(line.project,line.block)));
+    const block=pandawaDreamBlockLabel(line.project,line.block);
+    const village=block===pandawaDreamVillage.name;
+    const title=item("span","st-project",village?block:line.project);
+    if(block&&!village)title.append(item("span","st-part",block));
     const label=item("span","st-label",stageName(point));
     if(point.progress==="current"){
      label.append(item("span","st-chip","Сейчас"));
@@ -2111,17 +2118,18 @@ function renderStageTracker(root,plan,schedule){
   if(view!=="projects"){drawMonths(visible,showSchedule?scheduleAmounts:null);return}
   for(const line of visible){
    const {project}=line,block=pandawaDreamBlockLabel(project,line.block);
+   const village=block===pandawaDreamVillage.name;
    const points=line.currentWork&&!line.points.some(p=>p.stage===line.currentWork.stage)
     ? [...line.points,line.currentWork].sort((a,b)=>a.stage-b.stage)
     : line.points;
    const card=item("section","st-card");
    const head=item("div","st-head");
-   const title=item("h2","",project);
-   if(block)title.append(item("span","st-block",block));
+   const title=item("h2","",village?block:project);
+   if(block&&!village)title.append(item("span","st-block",block));
    head.append(title,item("strong","st-sum",money(sum(line.points))));
    const rail=item("div","st-rail");
    rail.setAttribute("role","group");
-   rail.setAttribute("aria-label",[project,block].join(" "));
+   rail.setAttribute("aria-label",village?block:[project,block].filter(Boolean).join(" "));
    const detail=item("div","st-detail");
    detail.setAttribute("aria-live","polite");
    const buttons=points.map((p,i)=>{
