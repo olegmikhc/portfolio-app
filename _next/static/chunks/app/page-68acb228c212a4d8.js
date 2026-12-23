@@ -2609,8 +2609,7 @@ function portfolioUnitSales(rows,units){
  const resoldIds=new Set(resold.map(unit=>unit.id));
  const primary=units.filter(unit=>isSoldUnit(unit)&&!resoldIds.has(unit.id));
  const listed=units.filter(unit=>unit.data.status==="Перепродажа");
- const relisted=listed.filter(unit=>resoldIds.has(unit.id)).length;
- return {primary,resold,listed,relisted};
+ return {primary,resold,listed};
 }
 function statusSummaryLabel(status){
  if(status==="Продан")return "Продано первично";
@@ -2660,7 +2659,7 @@ function OverviewInventory({units,projects,blocks,clients}){
 }
 function PortfolioInventorySummary({rows,units,projects,blocks}){
  const {total,note}=inventoryCounts(units.length,projects);
- const {primary,resold,listed,relisted}=portfolioUnitSales(rows,units);
+ const {primary,resold,listed}=portfolioUnitSales(rows,units);
  const countOfStatus=status=>units.filter(unit=>unitDisplayStatus(unit)===status).length;
  const metrics=[
   ["Всего юнитов",total,"all",note],
@@ -2671,7 +2670,7 @@ function PortfolioInventorySummary({rows,units,projects,blocks}){
   [aI("Резерв владельцев"),countOfStatus("Резерв владельцев"),"reserved"],
   ["Предварительная бронь",countOfStatus("Предварительная бронь"),"booked"],
   ["Свободно",countOfStatus("Свободен"),"available","Первичная продажа девелопера"],
-  ["Выставлено на перепродажу",listed.length,"resale",relisted?"Из них ранее перепродано · "+g(relisted):""],
+  ["Выставлено на перепродажу",listed.length,"resale"],
   [aI("Резерв"),countOfStatus("Резерв"),"reserved"],
   ["Статус не определён",units.filter(unitSaleStatusPending).length,"unknown"]
  ];
