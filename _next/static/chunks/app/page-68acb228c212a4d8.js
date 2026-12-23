@@ -1803,6 +1803,10 @@ const uVillasPlanRows=[
  {blockId:"d3f2b1da-f135-4939-a4ee-9a582b533a89",label:"U Villas 2",sourceId:"1wiYvrTLTQghxB6PeFoIv9E-Ujtw5M0_C"},
  {blockId:"51ec744a-5e0b-4747-966e-1f27fef7006d",label:"U Villas 1",sourceId:"1x-vj2is4LxPgv1u_iCQLaEiUZhBCKjyC"}
 ];
+function unitDisplayStatus(unit){
+ const {status,sourceClientStatus}=unit.data;
+ return status==="Резерв"&&sourceClientStatus==="Предварительная бронь"?sourceClientStatus:status;
+}
 function UVillasUnifiedSiteplan({project,units,onSelect,statusClass,statusLabel,legacy}){
  const sourcePlans=projectMasterplanSources[project.id].plans;
  return n.jsxs(ai,{defaultValue:"legacy",children:[
@@ -2580,10 +2584,6 @@ function portfolioUnitSales(rows,units){
  const listed=units.filter(unit=>unit.data.status==="Перепродажа");
  const relisted=listed.filter(unit=>resoldIds.has(unit.id)).length;
  return {primary,resold,listed,relisted};
-}
-function unitDisplayStatus(unit){
- const {status,sourceClientStatus}=unit.data;
- return status==="Резерв"&&sourceClientStatus==="Предварительная бронь"?sourceClientStatus:status;
 }
 function statusSummaryLabel(status){
  if(status==="Продан")return "Продано первично";
