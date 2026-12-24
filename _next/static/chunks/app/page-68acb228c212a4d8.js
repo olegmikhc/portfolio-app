@@ -242,19 +242,24 @@ function FinancierProjectPanel({project,ledger,rows,onSelect}){
  const detailId="financier-project-"+project.id;
  const resale=projectFinanceSummary(rows,project.id);
  const priorFinance=projectCustomerFinance(rows,project);
+ const selectedGroup=groups.find(group=>group.label===selected?.label);
+ const detail=selectedGroup&&financierMetricRows(selectedGroup,selected.metric,today);
+ const showDetail=detail&&(selected.metric!=="overdue"||sourceOverdueTotal(detail)>0);
  return n.jsxs("section",{className:"project-finance-pilot","aria-label":"Финансовая сводка "+title,children:[
   groups.map(group=>n.jsxs("div",{className:includeParts?"project-split-finance-line":undefined,children:[
    group.label&&n.jsx("strong",{className:"project-split-finance-label",children:group.label}),
    n.jsx("div",{className:"project-finance-metrics project-sale-metrics",children:financierMetrics.map(([metric,label])=>{
+    const amount=sourceOverdueTotal(financierMetricRows(group,metric,today));
+    if(metric==="overdue"&&amount<=0)return null;
     const open=selected?.metric===metric&&selected.label===group.label;
     return n.jsxs("button",{type:"button",className:"project-finance-metric "+(metric==="plan"?"remaining":metric)+(open?" selected":""),"aria-expanded":open,"aria-controls":detailId,
-     onClick:()=>setSelected(open?null:{metric,label:group.label}),children:[n.jsx("span",{children:label}),n.jsx("strong",{children:entry?[g(sourceOverdueTotal(financierMetricRows(group,metric,today))),n.jsx("small",{children:" USD"},"usd")]:"—"}),n.jsx("span",{className:"project-finance-chevron","aria-hidden":true,children:open?"⌃":"⌄"})]},metric);
+     onClick:()=>setSelected(open?null:{metric,label:group.label}),children:[n.jsx("span",{children:label}),n.jsx("strong",{children:entry?[g(amount),n.jsx("small",{children:" USD"},"usd")]:"—"}),n.jsx("span",{className:"project-finance-chevron","aria-hidden":true,children:open?"⌃":"⌄"})]},metric);
    })})
   ]},group.label)),
-  selected&&n.jsxs("div",{id:detailId,className:"project-finance-detail",children:[
+  showDetail&&n.jsxs("div",{id:detailId,className:"project-finance-detail",children:[
    n.jsxs("div",{className:"project-finance-detail-heading",children:[n.jsx("h3",{children:financierMetrics.find(([metric])=>metric===selected.metric)[1]+" · "+(selected.label||title)}),n.jsx("button",{type:"button",className:"project-finance-close",onClick:()=>setSelected(null),children:"Скрыть ×"})]}),
    selected.metric==="overdue"&&n.jsx("p",{className:"project-finance-note",children:"Платежи, просроченные более чем на 30 дней по графику Финансиста. Сумма входит в остаток."}),
-   n.jsx(FinancierLedgerTable,{rows:financierMetricRows(groups.find(group=>group.label===selected.label),selected.metric,today),metric:selected.metric,ledger}),
+   n.jsx(FinancierLedgerTable,{rows:detail,metric:selected.metric,ledger}),
    n.jsx(ProjectFinanceUpdated,{date:ledger.asOfDate}),
    selected.metric==="cash"&&priorFinance&&(priorFinance.total.transitCashInUSD>0||priorFinance.total.transitCashOutUSD>0)&&n.jsxs("details",{className:"project-finance-basis",children:[
     n.jsx("summary",{children:"Распределение поступлений между проектами"}),n.jsx(ProjectCustomerFinanceDetail,{finance:priorFinance})
@@ -386,7 +391,7 @@ function UCompanyFinance({project,rows,onSelect,finance}){
  const remainingDeals=open==='remaining'?p.filter(x=>x.remaining>0):[];
  const datesByDeal=open==='remaining'?projectPaymentDatesByDeal(rows):{};
  return n.jsxs('div',{className:'project-finance-pilot',children:[
- n.jsx('div',{className:'project-finance-metrics',children:[['cash',finance?'Получено от клиентов':'Получено компанией',finance?g(finance.total.cash)+' USD':d?g(d.cashNetUSD)+' USD':'На сверке'],['remaining','Осталось получить',g(remaining/100)+' USD'],['late','Из них просрочено',g(late/100)+' USD'],...(s.resales.length?[['resale','Перепродажа',s.resaleWithDelta?projectResaleLabel(s.resaleDelta)+' USD':'—']]:[])].map(([key,label,value])=>n.jsxs('button',{className:'project-finance-metric',type:'button','aria-expanded':open===key,onClick:()=>setOpen(open===key?'':key),children:[n.jsx('span',{children:label}),n.jsx('strong',{children:value})]},key))}),
+ n.jsx('div',{className:'project-finance-metrics',children:[['cash',finance?'Получено от клиентов':'Получено компанией',finance?g(finance.total.cash)+' USD':d?g(d.cashNetUSD)+' USD':'На сверке'],['remaining','Осталось получить',g(remaining/100)+' USD'],...(late>0?[['late','Из них просрочено',g(late/100)+' USD']]:[]),...(s.resales.length?[['resale','Перепродажа',s.resaleWithDelta?projectResaleLabel(s.resaleDelta)+' USD':'—']]:[])].map(([key,label,value])=>n.jsxs('button',{className:'project-finance-metric',type:'button','aria-expanded':open===key,onClick:()=>setOpen(open===key?'':key),children:[n.jsx('span',{children:label}),n.jsx('strong',{children:value})]},key))}),
  n.jsxs('details',{className:'project-finance-basis',children:[
   n.jsx('summary',{className:'source-finance-calculation-toggle',children:'Что входит в суммы'}),
   d&&n.jsx('p',{className:'project-finance-scope',children:'Денежные поступления после расчётов с прежними инвесторами показаны внутри расшифровки.'}),
