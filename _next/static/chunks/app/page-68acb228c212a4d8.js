@@ -2231,7 +2231,7 @@ function ClientSearchPenalty({deal,model}){
 
 function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  const results=C.useRef(null);
- const normalize=clientSearchText;
+ const normalize=value=>clientSearchText(value).replace(/\b([a-z])[\s-]+(\d{2,4})\b/g,"$1$2");
  const today=usePortfolioBaliDate();
  const sourceDates=C.useMemo(()=>clientSearchSourceDates(rows),[rows]);
  const entries=C.useMemo(()=>{
