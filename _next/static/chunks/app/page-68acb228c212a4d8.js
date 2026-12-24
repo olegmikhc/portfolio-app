@@ -1750,6 +1750,26 @@ function ClientSearchExpenses({entry,asOfDate}){
  ]});
 }
 
+function ClientSearchConcerns({items}){
+ if(!items.length)return null;
+ return n.jsxs("section",{className:"client-search-concerns","aria-label":"Претензии и замечания клиента",children:[
+  n.jsx("h4",{children:"Претензии и замечания клиента"}),
+  items.map((item,index)=>n.jsxs("article",{className:"cs-claim",id:item.anchor,children:[
+   n.jsxs("header",{className:"cs-section-heading",children:[
+    n.jsx("strong",{children:item.title}),
+    clientSearchDayNumber(item.date)!==null&&n.jsx("time",{dateTime:item.date,children:constructionDateText(item.date)})
+   ]}),
+   (item.projectLabel||item.unitLabel)&&n.jsx("small",{children:[item.projectLabel,item.unitLabel].filter(Boolean).join(" · ")}),
+   item.status&&n.jsx("p",{className:"cs-claim-status",children:item.status}),
+   item.summary&&n.jsx("p",{children:item.summary}),
+   n.jsxs("div",{className:"cs-links",children:[
+    clientSearchSourceLink(item.sourceUrl,item.sourceLabel||"Источник"),
+    clientSearchSourceLink(item.replyUrl,"Ответ компании")
+   ]})
+  ]},item.anchor||index))
+ ]});
+}
+
 function clientSearchFinance(model,finance,today){
  if(!model)return null;
  const {totals}=model;
@@ -1803,11 +1823,10 @@ function ClientSearchConstruction({entry,terms,figures,model}){
    rate!==null&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Ставка по договору"}),n.jsx("dd",{children:g(rate)+"% "+period+" "+(terms.base==="price"?"от стоимости объекта":"от внесённой суммы")})]})
   ]}),
   terms?.terms?n.jsx("p",{className:"cs-contract-text",children:terms.terms}):fallbackTerms?n.jsx("p",{className:"cs-contract-text",children:fallbackTerms}):n.jsx("p",{children:"Условия компенсации в карточке договора пока не подтверждены."}),
-  claim&&n.jsxs("div",{className:"cs-claim",children:[
-   n.jsx("strong",{children:claim.status==="disputed"?"Претензия оспаривается":"Клиент запросил компенсацию"}),
-   claim.summary&&n.jsx("p",{children:claim.summary}),
-   n.jsxs("div",{className:"cs-links",children:[clientSearchSourceLink(claim.sourceUrl,"Претензия"),clientSearchSourceLink(claim.replyUrl,"Ответ компании")]})
-  ]}),
+  claim&&n.jsx("a",{className:"cs-link",href:"#claim-"+deal.id,onClick:event=>{
+   event.preventDefault();
+   document.getElementById("claim-"+deal.id)?.scrollIntoView({block:"center"});
+  },children:"К претензии клиента ↑"}),
   completion&&n.jsxs("p",{children:[completion.status==="signed"?"Передача подтверждена · ":"Уведомление о готовности · ",constructionDateText(completion.date)," ",clientSearchSourceLink(completion.sourceUrl,"Документ")]}),
   n.jsxs("div",{className:"cs-links",children:[
    terms&&clientSearchSourceLink(terms.sourceUrl,terms.clause?"Договор · "+terms.clause:"Условия договора"),
@@ -1845,7 +1864,7 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
    figures.overdue>0&&figures.maxOverdueDays>0&&n.jsx("p",{className:"cs-note",children:"Самый ранний непогашенный платёж · "+russianCount(figures.maxOverdueDays,"день","дня","дней")+" просрочки"}),
    figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по Финансисту."}),
    !figures.verifiedPlan&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
-   model.totals.penaltyAccrued>0&&n.jsx(ClientSearchPenalty,{deal,model}),
+   (model.totals.penaltyAccrued>0||deal?.data.penaltyThresholdVerified==="Да"&&clientSearchDealLink(deal))&&n.jsx(ClientSearchPenalty,{deal,model}),
    model.payments.length>0&&n.jsx(ClientSearchPayments,{model}),
    hasLedger&&n.jsxs("details",{className:"cs-source-lines",open:hasReceipts?undefined:true,children:[
     n.jsx("summary",{children:"Строки Финансиста"}),
@@ -1872,8 +1891,21 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
   const finance=financierRowsFor(ledger,entry.unit,entry.deal,entry.clientId);
   return {entry,model,finance,figures:clientSearchFinance(model,finance,today)};
  }):[],[entries,visible,first.clientId,ledger,rows,sourceDates,today]);
- const current=items.filter(({entry,model})=>model||entry.agreement||!entry.deal);
- const past=items.filter(item=>!current.includes(item));
+ const current=items.filter(({entry,model})=>entry.unit&&(model||entry.agreement||!entry.deal));
+ const past=items.filter(item=>item.entry.unit&&!current.includes(item));
+ const constructionClaims=entries.flatMap(entry=>{
+  const claim=clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id])?.claim;
+  return claim?[{...claim,dealId:entry.deal.id,anchor:"claim-"+entry.deal.id,
+   title:"Компенсация за задержку строительства",projectLabel:entry.projectLabel,unitLabel:entry.unitLabel,
+   status:claim.status==="disputed"?"Претензия оспаривается":"Клиент запросил компенсацию",
+   sourceLabel:"Претензия"}]:[];
+ });
+ const verifiedConcerns=(source?.clientConcerns?.schemaVersion===1?source.clientConcerns.byClient?.[first.clientId]:null)||[];
+ const concerns=[...constructionClaims,...verifiedConcerns.map(concern=>{
+  const matchingEntry=entries.find(entry=>entry.deal?.id===concern.dealId);
+  return {...concern,projectLabel:matchingEntry?.projectLabel||concern.projectLabel,unitLabel:matchingEntry?.unitLabel||concern.unitLabel};
+ })].sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
+ const tileMatches=matches.filter(match=>match.unit);
  const agreements=[...new Set(current.map(({entry})=>entry.agreement).filter(Boolean))];
  const commonDeals=agreements.map(agreement=>{
   const data=agreement.data;
@@ -1898,12 +1930,12 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  const unitSummary=({entry,model,finance,figures})=>n.jsx(ClientSearchUnitSummary,{
   entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id]),expense:expenses?.byDeal?.[entry.deal?.id],onOpen
  },entry.key);
- return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":""),children:[
+ return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
   first.clientId&&n.jsxs("header",{className:"cs-client-heading",children:[
-   n.jsxs("div",{children:[n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(current.length||entries.length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
+   n.jsxs("div",{children:[n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
    !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
   ]}),
-  n.jsx("ul",{className:"client-unit-search-results",children:matches.map(match=>
+  tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results",children:tileMatches.map(match=>
    n.jsxs("li",{children:[n.jsx("span",{className:"cs-tile-context",children:match.projectLabel}),renderTile(match.unit,{
     description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!tokens.every(token=>match.primaryText.includes(token))?match.coBuyers:match.clientName,
     onOpen:()=>onOpen(match.unit,match.deal)
@@ -1913,6 +1945,8 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплаченной сумме учтены зачёты · "+csMoney(credits)}),
    partial&&totals.length>0&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
    n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
+   n.jsx(ClientSearchConcerns,{items:concerns}),
+   !entries.some(entry=>entry.unit)&&n.jsx("p",{children:"В базе пока нет связанных с клиентом юнитов."}),
    current.length>1&&n.jsx("nav",{className:"cs-unit-jumps","aria-label":"Перейти к юниту в сводке",children:current.map(({entry})=>n.jsx("button",{className:"cs-jump",type:"button",title:entry.projectLabel,onClick:()=>document.getElementById("search-unit-"+entry.key)?.focus(),children:entry.unitLabel},entry.key))}),
    current.map(unitSummary),
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows})]},agreement.id)),
@@ -1964,10 +1998,11 @@ function ClientSearchPenalty({deal,model}){
   if(active[0].base==="Стоимость объекта"&&totals.price>0)estimate=calc(totals.price,active)/100;
   if(active[0].base==="Просроченная сумма")estimate=overdue.reduce((sum,p)=>sum+calc(p.remaining,active.filter(t=>eligible(p.days,t))),0)/100;
  }
- if(estimate!=null)line("Расчёт по открытым платежам",csMoney(estimate));
+ if(estimate!=null)line("Расчётная сумма по договору",csMoney(estimate));
  if(totals.penaltyAccrued>0){
   line("Начислено",csMoney(totals.penaltyAccrued));
-  line("Остаток штрафа",csMoney(totals.penaltyRemaining));
+  if(totals.penaltyCash>0)line("Уплачено клиентом",csMoney(totals.penaltyCash));
+  if(totals.penaltyRemaining>0)line("Остаток штрафа",csMoney(totals.penaltyRemaining));
  }
  const buyback=tiers.find(t=>t.slot===100);
  if(buyback&&/расторг|расторжен/.test(terms)&&/компенсац|удержан/.test(terms)&&/покупной цены|стоимости объекта/.test(terms)){
@@ -1977,8 +2012,8 @@ function ClientSearchPenalty({deal,model}){
   line(title,explanation+(reached&&totals.price>0?" · "+csMoney(Math.round(totals.price*buyback.percent)/100):""));
  }
  if(!lines.length)return null;
- return n.jsxs("details",{className:"client-search-terms",open:true,children:[
-  n.jsx("summary",{children:tiers.length?"Штрафы за просрочку оплаты":"Начисленные штрафы"}),...lines
+ return n.jsxs("details",{className:"client-search-terms",open:totals.penaltyAccrued>0||estimate>0,children:[
+  n.jsx("summary",{children:tiers.length?"Условия штрафов за просрочку оплаты":"Начисленные штрафы"}),...lines
  ]});
 }
 
@@ -2019,7 +2054,16 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
     if(wholeHotelUnitAgreement(rows,unit)?.agreement.id===agreement.id)add(client,unit,null,"",agreement);
    }
   }
-  const linked=new Set([...result.values()].map(entry=>entry.unit.id));
+  const presentClients=new Set([...result.values()].map(entry=>entry.clientId));
+  for(const client of rows){
+   if(client.kind!=="client"||presentClients.has(client.id))continue;
+   const {name,fullName,firstName,lastName,manager}=client.data;
+   const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
+   if(!clientName)continue;
+   const nameText=normalize([clientName,fullName,firstName,lastName].filter(Boolean).join(" "));
+   result.set(client.id,{key:client.id,clientId:client.id,clientName,manager,nameText,primaryText:nameText,text:nameText,projectLabel:"",unitLabel:""});
+  }
+  const linked=new Set([...result.values()].map(entry=>entry.unit?.id));
   for(const unit of rows){
    if(unit.kind!=="unit"||linked.has(unit.id)||!unit.data.name||unit.data.catalogExcluded==="Да"||unit.data.inventoryStatus==="Не существует")continue;
    const block=byId.get(unit.data.block),project=byId.get(unit.data.project||block?.data.project);
@@ -2050,7 +2094,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    if(currentEntries.length)group.matches=currentEntries;
   }
  }
- const visibleCount=[...groups.values()].reduce((sum,group)=>sum+group.matches.length,0);
+ const visibleCount=[...groups.values()].reduce((sum,group)=>sum+group.matches.filter(entry=>entry.unit).length,0);
  if(groups.has(null))groups.get(null).entries=groups.get(null).matches;
  return n.jsxs("section",{className:"client-unit-search","aria-label":"Поиск клиентов и юнитов",children:[
   n.jsx("label",{className:"client-unit-search-label",htmlFor:"portfolio-client-search",children:"Поиск клиента или юнита"}),
@@ -2071,7 +2115,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
   ]}),
   active&&n.jsxs("div",{className:"client-unit-search-output",ref:results,tabIndex:-1,role:"region","aria-label":"Карточки юнитов клиентов",children:[
    n.jsx("p",{role:"status",children:matches.length
-    ?russianCount(visibleCount,"карточка","карточки","карточек")
+    ?(visibleCount?russianCount(visibleCount,"карточка","карточки","карточек"):russianCount(groups.size,"клиент","клиента","клиентов"))
     :"Подходящие карточки клиентов не найдены."}),
    [...groups].map(([id,group])=>n.jsx(ClientSearchGroup,{...group,rows,sourceDates,today,tokens,renderTile,onOpen,single:groups.size===1},id||"units-without-client"))
 
