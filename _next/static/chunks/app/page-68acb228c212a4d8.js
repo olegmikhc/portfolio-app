@@ -1695,33 +1695,53 @@ function clientSearchText(value){
  const cyrillic={а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"i",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"};
  return String(value??"").toLowerCase().replace(/[а-яё]/g,char=>cyrillic[char]).normalize("NFD").replace(/\p{M}/gu,"");
 }
-function ClientSearchPayments({model,finance,ledger}){
- const payments=[...model.payments].sort((a,b)=>(a.due||a.sourceDue||a.month||"9999").localeCompare(b.due||b.sourceDue||b.month||"9999"));
+function ClientSearchPayments({model,finance,ledger,schedule=[]}){
+ const payments=model?.payments||[];
+ const cash=finance?.cash||[];
+ const dateText=value=>value?constructionDateText(value):"Дата уточняется";
+ const plans=finance?finance.plan.map(row=>({
+  key:"plan-"+row.sourceRow,kind:"plan",date:row.dueDate,label:row.article||"Платёж по графику",amount:row.amountUSD,
+  note:row.verifiedContractDueDate&&row.verifiedContractDueDate!==row.dueDate?"По договору — "+dateText(row.verifiedContractDueDate):
+   !row.dueDate&&row.sourceDueDate?"Дата в плане — "+row.sourceDueDate:""
+ })):model?payments.map(({payment,due,sourceDue,month,amount,remaining})=>({
+  key:payment.id,kind:"plan",date:due||sourceDue||(month?month+"-01":""),
+  dateLabel:due||sourceDue?dateText(due||sourceDue):
+   payment.data.noticePeriodDays===30?"Через 30 дней после уведомления":month?w(month):payment.data.rule==="Этап"?"По завершении этапа":"",
+  label:payment.data.name||"Платёж по графику",amount,
+  note:remaining>0&&Math.abs(remaining-amount)>=0.01?"Осталось оплатить "+csMoney(remaining):remaining===0?"Оплачено":""
+ })):schedule.map(point=>({
+  key:point.key,kind:"plan",date:point.dueDate,amount:point.amount,
+  dateLabel:point.rule==="Дата"?dateText(point.dueDate):"Этап "+point.stageNumber+" · "+russianCount(point.noticeDays,"день","дня","дней")+" после уведомления",
+  label:"Платёж по договору",note:point.terms
+ }));
+ const cashRows=cash.map(row=>({
+  key:"receipt-"+row.sourceRow,kind:row.amountUSD<0?"refund":"receipt",date:row.date,
+  label:row.article||"Поступление",amount:row.amountUSD,
+  note:ledger?.cashExceptions.get(row.sourceRow)==="futurePaidDate"?"Дата записи требует сверки":""
+ }));
+ const recordedReceipts=[...new Map(payments.flatMap(item=>item.receipts).map(receipt=>[receipt.id,receipt])).values()];
+ const dealReceipts=recordedReceipts.flatMap(receipt=>{
+  const method=receipt.data.method||"Деньги";
+  if(method==="Деньги"&&cash.length)return [];
+  const amount=budgetAmount(receipt);
+  return [{key:receipt.id,date:receipt.data.date,kind:method==="Деньги"?(amount<0?"refund":"receipt"):method==="Зачёт"?"credit":"adjustment",
+   label:method==="Деньги"?"Подтверждено в карточке сделки":method,amount}];
+ });
+ const entries=[...plans,...cashRows,...dealReceipts].sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")||a.key.localeCompare(b.key));
+ if(!entries.length)return null;
+ const labels={plan:"По графику",receipt:"Поступление",refund:"Возврат",credit:"Зачёт",adjustment:"Корректировка"};
  return n.jsxs("details",{className:"client-search-payments",children:[
   n.jsx("summary",{children:"График и поступления"}),
-  payments.length?n.jsx("ul",{tabIndex:0,"aria-label":"Платежи и поступления по юниту",children:payments.map(item=>{
-   const {payment,due,sourceDue,remaining,receipts}=item;
-   const scheduled=due?constructionDateText(due):sourceDue?constructionDateText(sourceDue)+" · Финансист":payment.data.noticePeriodDays===30?"После получения уведомления · 30 дней":item.month?w(item.month):payment.data.rule==="Этап"?"По завершении этапа":"Дата уточняется";
-   return n.jsxs("li",{children:[
-    n.jsxs("div",{className:"cs-line",children:[n.jsx("strong",{children:scheduled}),n.jsx("b",{children:csMoney(item.amount)})]}),
-    n.jsx("small",{children:payment.data.name||"Платёж"}),
-    item.sourceOriginalDue&&item.sourceOriginalDue!==(due||sourceDue)&&n.jsx("small",{children:"Исходная дата по Финансисту · "+constructionDateText(item.sourceOriginalDue)}),
-    item.sourceClassification==="awaitingConditionsOrApprovedDates"&&n.jsx("small",{children:"Условия или перенос срока на согласовании"}),
-    n.jsx("small",{children:"К оплате · "+csMoney(remaining)}),
-    receipts.map(receipt=>n.jsxs("div",{className:"cs-receipt",children:[
-     n.jsx("span",{children:(receipt.data.method||"Деньги")+" · "+constructionDateText(receipt.data.date)}),
-     n.jsx("span",{children:csMoney(budgetAmount(receipt))})]},receipt.id))
-   ]},payment.id);
-  })}):null,
-  finance&&n.jsx(ClientSearchPaymentSources,{ledger,finance})
+  n.jsx("div",{className:"project-finance-table-scroll",children:n.jsxs("table",{className:"project-finance-table cs-payment-table","aria-label":"График и поступления",children:[
+   n.jsx("thead",{children:n.jsx("tr",{children:["Дата","Операция","Сумма, USD"].map(label=>n.jsx("th",{scope:"col",children:label},label))})}),
+   n.jsx("tbody",{children:entries.map(row=>n.jsxs("tr",{children:[
+    n.jsx("td",{children:row.dateLabel||dateText(row.date)}),
+    n.jsxs("td",{children:[n.jsx("span",{className:"cs-payment-kind cs-payment-"+row.kind,children:labels[row.kind]}),
+     n.jsx("span",{children:row.label}),row.note&&n.jsx("small",{children:row.note})]}),
+    n.jsx("td",{className:"amount",children:g(row.amount)})
+   ]},row.key))})
+  ]})})
  ]});
-}
-function ClientSearchPaymentSources({ledger,finance}){
- return n.jsx("div",{className:"cs-payment-sources",children:[
-  ["plan","Плановые платежи · Финансист"],["cash","Фактические поступления · Финансист"]
- ].map(([metric,label])=>finance[metric].length>0&&n.jsxs("section",{children:[
-  n.jsx("h5",{children:label}),n.jsx(FinancierLedgerTable,{rows:finance[metric],metric,ledger})
- ]},metric))});
 }
 
 function clientSearchSourceLink(url,label){
@@ -1972,10 +1992,10 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
   ]}),
   tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results",children:tileMatches.map(match=>
-   n.jsxs("li",{children:[n.jsx("span",{className:"cs-tile-context",children:match.projectLabel}),renderTile(match.unit,{
-    description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!tokens.every(token=>match.primaryText.includes(token))?match.coBuyers:match.clientName,
+   n.jsx("li",{children:renderTile(match.unit,{
+    context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!tokens.every(token=>match.primaryText.includes(token))?match.coBuyers:match.clientName,
     onOpen:()=>onOpen(match.unit,match.deal)
-   })]},match.key))}),
+   })},match.key))}),
   first.clientId&&visible&&n.jsxs("aside",{className:"client-search-summary","aria-label":"Сводка по клиенту",children:[
    (paid!==null||remaining!==null||Number.isFinite(expenses?.total))&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплаченной сумме учтены зачёты · "+csMoney(credits)}),
@@ -2770,7 +2790,7 @@ function WholeHotelAgreementPanel({agreement,rows,unit,searchPreview=false}){
    n.jsx(ProjectFinanceUpdated,{date:settlement?.asOfDate})
   ]}):n.jsx("p",{className:"uw-note",children:"Оплата, сумма зачёта и остаток по договору уточняются."}),
   ledger&&!searchPreview&&n.jsx(FinancierUnitLedger,{ledger,entry:ledger.agreements.get(agreement.id),title:"Общий договор · по Финансисту"}),
-  n.jsxs("details",{children:[
+  searchPreview?n.jsx(ClientSearchPayments,{schedule:d.schedule,finance:ledger?.agreements.get(agreement.id),ledger}):n.jsxs("details",{children:[
    n.jsxs("summary",{children:["График общего договора · ",russianCount(d.schedule.length,"платёж","платежа","платежей")]}),
    n.jsx("p",{className:"uw-note",children:"Сроки взносов по этапам отсчитываются с получения письменного уведомления."}),
    n.jsx("div",{style:{overflowX:"auto"},children:n.jsxs("table",{children:[
@@ -2785,8 +2805,7 @@ function WholeHotelAgreementPanel({agreement,rows,unit,searchPreview=false}){
      n.jsx("td",{children:money(point.amount)}),
      verified&&n.jsx("td",{children:Number.isFinite(point.verifiedRemainingUSD)?money(point.verifiedRemainingUSD):"Уточняется"})
     ]},point.key))})
-   ]})}),
-   searchPreview&&ledger?.agreements.has(agreement.id)&&n.jsx(ClientSearchPaymentSources,{ledger,finance:ledger.agreements.get(agreement.id)})
+   ]})})
   ]})
  ]});
 }
