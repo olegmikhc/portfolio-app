@@ -1757,7 +1757,8 @@ function ClientSearchConcerns({items}){
   items.map((item,index)=>n.jsxs("article",{className:"cs-claim",id:item.anchor,children:[
    n.jsxs("header",{className:"cs-section-heading",children:[
     n.jsx("strong",{children:item.title}),
-    clientSearchDayNumber(item.date)!==null&&n.jsx("time",{dateTime:item.date,children:constructionDateText(item.date)})
+    clientSearchDayNumber(item.date)!==null?n.jsx("time",{dateTime:item.date,children:constructionDateText(item.date)}):
+     clientSearchDayNumber(item.sourceAsOf)!==null&&n.jsx("time",{dateTime:item.sourceAsOf,children:"Данные реестра на "+constructionDateText(item.sourceAsOf)})
    ]}),
    (item.projectLabel||item.unitLabel)&&n.jsx("small",{children:[item.projectLabel,item.unitLabel].filter(Boolean).join(" · ")}),
    item.status&&n.jsx("p",{className:"cs-claim-status",children:item.status}),
