@@ -1912,10 +1912,10 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    (paid!==null||remaining!==null||Number.isFinite(expenses?.total))&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплаченной сумме учтены зачёты · "+csMoney(credits)}),
    partial&&totals.length>0&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
+   n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
    current.length>1&&n.jsx("nav",{className:"cs-unit-jumps","aria-label":"Перейти к юниту в сводке",children:current.map(({entry})=>n.jsx("button",{className:"cs-jump",type:"button",title:entry.projectLabel,onClick:()=>document.getElementById("search-unit-"+entry.key)?.focus(),children:entry.unitLabel},entry.key))}),
    current.map(unitSummary),
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows})]},agreement.id)),
-   n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
    past.length>0&&n.jsxs("details",{className:"cs-history",children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]})
   ]})
  ]});
