@@ -1410,11 +1410,11 @@ function SourceFinanceSummary({rows}){
  const ledger=financierLedger(rows),data=record.data,greenBalance=data.legacyGreenReinvestmentBalance;
  const sourceNames=activeFinancierProjectNames(rows);
  const overdueSnapshot=financierOverdueSnapshot(rows);
- const overduePaymentsInTotal=sourceOverdueRowsOn(overdueSnapshot,today).filter(sourceOverdueActive);
+ const overduePaymentsInTotal=sourceOverdueRowsOn(overdueSnapshot,today).filter(row=>sourceOverdueActive(row)&&(!ledger||sourceNames.has(row.project)));
  const overdueAmount=overdueSnapshot?sourceOverdueTotal(overduePaymentsInTotal):null;
  const overdueReview=detail==="overdue"?overviewContractualOverdue(rows,data,today):null;
  const activeCash=ledger?sourceOverdueTotal(ledger.cashRows.filter(row=>sourceNames.has(row.project))):Number(data.cashReceived);
- const activePlan=ledger?sourceOverdueTotal(ledger.planRows.filter(row=>!row.isLegacy)):Number(data.expectedOther);
+ const activePlan=ledger?sourceOverdueTotal(ledger.planRows.filter(row=>!row.isLegacy&&sourceNames.has(row.project))):Number(data.expectedOther);
  const checkedDate=sourceFinanceCheckedDate(data);
  const showGreenBalance=greenBalance?.overviewReady===true&&Number.isFinite(greenBalance.amountUSD);
  const metrics=[
@@ -1837,7 +1837,7 @@ function ClientSearchPayments({model,finance,ledger,schedule=[]}){
  const cashRows=cash.map(row=>({
   key:"receipt-"+row.sourceRow,kind:row.amountUSD<0?"refund":"receipt",date:row.date,
   label:row.article||"Поступление",amount:row.amountUSD,
-  note:ledger?.cashExceptions.get(row.sourceRow)==="futurePaidDate"?"Дата записи требует сверки":""
+  note:{commissionTransit:"Комиссия на транзитном счёте",futurePaidDate:"Дата записи требует сверки"}[ledger?.cashExceptions.get(row.sourceRow)]||""
  }));
  const recordedReceipts=[...new Map(payments.flatMap(item=>item.receipts).map(receipt=>[receipt.id,receipt])).values()];
  const dealReceipts=recordedReceipts.flatMap(receipt=>{
@@ -2037,6 +2037,18 @@ function ClientSearchMetrics({items,className=""}){
  ]},label))});
 }
 
+function ClientSearchReviewedAddenda({documents}){
+ const addenda=(documents||[]).filter(doc=>doc.role==="signedAddendum"&&doc.terms);
+ if(!addenda.length)return null;
+ return n.jsxs("section",{className:"cs-reviewed-addenda","aria-label":"Условия по подписанным допсоглашениям",children:[
+  n.jsx("h5",{children:"Условия по подписанным допсоглашениям"}),
+  ...addenda.map(doc=>n.jsxs("div",{children:[
+   n.jsx("p",{children:doc.terms}),
+   n.jsx(PortfolioVerification,{label:"Подписанное допсоглашение",date:doc.date,href:doc.url})
+  ]},doc.url))
+ ]});
+}
+
 function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpen,expense,reviewedDocuments}){
  const deal=entry.deal;
  const metrics=figures?[
@@ -2060,6 +2072,7 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
    figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по Финансисту."}),
    !figures.verifiedPlan&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
    (model.totals.penaltyAccrued>0||deal?.data.penaltyThresholdVerified==="Да"&&clientSearchDealLink(deal))&&n.jsx(ClientSearchPenalty,{deal,model}),
+   n.jsx(ClientSearchReviewedAddenda,{documents:reviewedDocuments}),
    construction&&n.jsx(ClientSearchConstruction,{entry,terms,figures,model}),
    (model.payments.length>0||hasLedger)&&n.jsx(ClientSearchPayments,{model,finance,ledger}),
    !model.payments.length&&!hasLedger&&n.jsx("p",{children:"График и история поступлений пока отсутствуют."})
@@ -2120,7 +2133,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  const partial=current.some(item=>!item.figures&&!item.entry.agreement)||totals.some(item=>!Number.isFinite(item.paid)||!Number.isFinite(item.remaining));
  const totalItems=[
   [financierCash!==null?"Получено по Финансисту":"Получено по подтверждениям",financierCash??cash,"cs-paid"],["Осталось оплатить",remaining],
-  ...(credits>0?[["Оплачено с зачётами",paid]]:[]),
+  ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[]),
   ...(overdue>0?[["Просрочка по платежам",overdue,"cs-late",latePayments]]:[]),
   ...(Number.isFinite(expenses?.total)?[["Выплачено расходов",expenses.total]]:[])
  ];
