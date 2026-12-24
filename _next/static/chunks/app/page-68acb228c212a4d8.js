@@ -3269,6 +3269,17 @@ function OverviewInventory({units,projects,blocks,clients}){
   ]})
  ]});
 }
+function InventoryVerification({rows,units,project}){
+ const audit=sourceFinanceSummaryRecord(rows)?.data.inventoryMatchAudit;
+ if(audit?.schemaVersion!==1)return null;
+ const evidence=project?audit.byProject?.[project.id]:audit.catalogue;
+ if(evidence?.count!==units.length)return null;
+ const snapshot=[...units].sort((a,b)=>a.id.localeCompare(b.id)).map(unit=>[unit.id,unit.data.name||"",unit.data.block||"",unit.data.project||""]);
+ return manualReviewFingerprint(JSON.stringify(snapshot))===evidence.signature?n.jsx(PortfolioVerification,{
+  label:"Состав юнитов сверён с шахматкой",date:audit.asOfDate,href:audit.sourceUrl
+ }):null;
+}
+
 function PortfolioInventorySummary({rows,units,projects,blocks}){
  const {total,note}=inventoryCounts(units.length,projects);
  const {primary,resold,listed,resaleHistory}=portfolioUnitSales(rows,units);
@@ -3292,7 +3303,7 @@ function PortfolioInventorySummary({rows,units,projects,blocks}){
    className:"portfolio-summary-item "+tone,children:[n.jsx("span",{children:label}),n.jsx("strong",{children:g(count)}),note&&n.jsx("small",{className:"portfolio-summary-note",children:note})]
   },label))}),
   resaleHistory.length>0&&n.jsx("p",{className:"portfolio-summary-note",children:"Подтверждённые перепродажи за всё время · "+g(resaleHistory.length)}),
-  n.jsx(ProjectPendingStatusDetails,{units,rows}),catalogUpdateCaption([...projects,...blocks,...units])
+  n.jsx(ProjectPendingStatusDetails,{units,rows}),n.jsx(InventoryVerification,{rows,units}),catalogUpdateCaption([...projects,...blocks,...units])
  ]});
 }
 function unitSaleStatusPending(e){
@@ -3320,7 +3331,8 @@ function ProjectPendingStatusDetails({units,rows}){
 }
 
 function ProjectUnitStatusSummary({project,units,rows}){
- if(project.id!=="ebdb6b9e-218b-4da6-9479-eb009051a456")return unitStatusLegend(units,rows);
+ const inventoryMark=n.jsx(InventoryVerification,{rows,units,project});
+ if(project.id!=="ebdb6b9e-218b-4da6-9479-eb009051a456")return n.jsxs(n.Fragment,{children:[inventoryMark,unitStatusLegend(units,rows)]});
  const {records}=projectFinanceIndex(rows);
  const agreement=wholeHotelAgreementRows(rows).find(row=>row.data.project===project.id&&row.data.contractNumber==="1911XPPANDA/2026");
  const coastal=units.filter(unit=>unit.data.block==="790c9ace-5fde-40d6-9e2f-19654e787e27");
@@ -3333,13 +3345,13 @@ function ProjectUnitStatusSummary({project,units,rows}){
   {label:"XO Nusa Dua",items:apartments,count:russianCount(apartments.length,"апартамент","апартамента","апартаментов"),buyer},
   {label:"Coastal Village",items:coastal,count:russianCount(coastal.length,"вилла","виллы","вилл")}
  ];
- return n.jsx("div",{className:"project-unit-status-groups",children:sections.filter(section=>section.items.length).map(section=>n.jsxs("section",{
+ return n.jsxs("div",{className:"project-unit-status-groups",children:[inventoryMark,...sections.filter(section=>section.items.length).map(section=>n.jsxs("section",{
   className:"project-unit-status-group",children:[
    n.jsxs("div",{className:"project-unit-status-heading",children:[n.jsx("strong",{children:section.label}),n.jsx("span",{children:section.count})]}),
    unitStatusLegend(section.items,rows),
    section.buyer&&n.jsx("p",{className:"project-unit-status-buyer",children:"Покупатель по общему договору — "+section.buyer})
   ]
- },section.label))});
+ },section.label))]});
 }
 function cardSaleInfo(unit){
  const offer=cardOffer(unit);
