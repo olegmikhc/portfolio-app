@@ -2471,9 +2471,39 @@ function ReinvestmentOverview({rows,onOpenRecord}){
  return n.jsxs("section",{className:"reinvestment-overview","aria-label":"Сводка перевложений",children:[
   n.jsxs("div",{className:"reinvestment-filters",children:[filter("Исходный проект",origin,setOrigin,optionList("fromProject")),filter("Новый проект",destination,setDestination,optionList("toProject")),filter("Статус",status,setStatus,optionList("status")),(origin||destination||status)&&n.jsx("button",{type:"button",className:"record-link",onClick:()=>{setOrigin("");setDestination("");setStatus("")},children:"Сбросить"})]}),
   n.jsxs("dl",{className:"reinvestment-metrics",children:[metric("В работе",toDo),metric("Перевложены",done,{amountLabel:"По реестру и подтверждённым зачётам"}),metric("Без нового юнита",withoutUnit,{destinationOnly:true})]}),
+  n.jsx(ReinvestmentReservedUnits,{rows}),
   n.jsx(ReinvestmentDisclosure,{title:"В работе",entries:pending,open:true,onOpenRecord}),
   n.jsx(ReinvestmentDisclosure,{title:"Перевложены",entries:completed,onOpenRecord}),
   register?.checkedDate&&n.jsxs("p",{className:"reinvestment-checked",children:["Проверено ",n.jsx("time",{dateTime:register.checkedDate,children:constructionDateText(register.checkedDate)})]})
+ ]});
+}
+
+function ReinvestmentReservedUnits({rows}){
+ const catalog=(portfolioSnapshotIndex(rows).byKind.get("unit")||[]).filter(unit=>{
+  const project=effectiveUnitProject(rows,unit);
+  return project&&project.data.recordType!=="Исторический"&&project.data.catalogExcluded!=="Да"&&
+   unit.data.recordType!=="Исторический"&&unitDisplayStatus(unit)==="Резерв под перевложение";
+ });
+ const units=[...new Map(catalog.map(unit=>[unit.id,unit])).values()];
+ const groupNames=new Map();
+ for(const unit of units){
+  const project=effectiveUnitProject(rows,unit);
+  const block=portfolioSnapshotIndex(rows).byId.get(unit.data.block);
+  const title=block?.id===pandawaDreamVillage.id?"Pandawa Dream Village":
+   block?.data.name?.includes("Coastal Village")?"Coastal Village":portfolioProjectDisplayName(project);
+  const group=groupNames.get(title)||[];
+  group.push(unit);
+  groupNames.set(title,group);
+ }
+ return n.jsxs("details",{className:"panel reinvestment-disclosure",children:[
+  n.jsxs("summary",{children:[n.jsx("strong",{children:"Бронь под перевложение по всему Портфелю"}),
+   n.jsx("span",{children:russianCount(units.length,"юнит","юнита","юнитов")})]}),
+  n.jsx("ul",{children:[...groupNames].sort(([a],[b])=>a.localeCompare(b,"ru")).map(([name,items])=>n.jsxs("li",{children:[
+   n.jsx("strong",{children:name+" · "+items.length}),
+   n.jsx("ul",{children:items.slice().sort((a,b)=>String(a.data.name).localeCompare(String(b.data.name),"ru",{numeric:true})).map(unit=>n.jsx("li",{
+    children:[unit.data.name,unitBookingClientName(unit)&&" · "+unitBookingClientName(unit)]
+   },unit.id))})
+  ]},name))})
  ]});
 }
 const secondaryWorkspaceSections=[
@@ -2768,11 +2798,12 @@ function portfolioResoldUnits(rows,units){
   saleSignatureDate(deal)&&deal.data.contractDocument&&Number(deal.data.price)>0));
 }
 function portfolioUnitSales(rows,units){
- const resold=portfolioResoldUnits(rows,units);
- const resoldIds=new Set(resold.map(unit=>unit.id));
+ const resaleHistory=portfolioResoldUnits(rows,units);
+ const resoldIds=new Set(resaleHistory.map(unit=>unit.id));
  const primary=units.filter(unit=>isSoldUnit(unit)&&!resoldIds.has(unit.id));
+ const resold=resaleHistory.filter(isSoldUnit);
  const listed=units.filter(unit=>unit.data.status==="Перепродажа");
- return {primary,resold,listed};
+ return {primary,resold,listed,resaleHistory};
 }
 function statusSummaryLabel(status){
  if(status==="Продан")return "Продано первично";
@@ -2822,12 +2853,12 @@ function OverviewInventory({units,projects,blocks,clients}){
 }
 function PortfolioInventorySummary({rows,units,projects,blocks}){
  const {total,note}=inventoryCounts(units.length,projects);
- const {primary,resold,listed}=portfolioUnitSales(rows,units);
+ const {primary,resold,listed,resaleHistory}=portfolioUnitSales(rows,units);
  const countOfStatus=status=>units.filter(unit=>unitDisplayStatus(unit)===status).length;
  const metrics=[
   ["Всего юнитов",total,"all",note],
   ["Продано первично",primary.length,"sold","По текущим статусам и истории сделок"],
-  ["Перепродано",resold.length,"resale-contract","Подтверждено документами или расчётами"],
+  ["Перепродано",resold.length,"resale-contract","Текущий статус «Продан»"],
   ["Бронь оплачена",countOfStatus("Бронь"),"booked"],
   [aI("Резерв под перевложение"),countOfStatus("Резерв под перевложение"),"transfer-reserved"],
   [aI("Резерв владельцев"),countOfStatus("Резерв владельцев"),"reserved"],
@@ -2842,11 +2873,12 @@ function PortfolioInventorySummary({rows,units,projects,blocks}){
   n.jsx("div",{className:"portfolio-summary-items",children:metrics.filter(([,count])=>count>0).map(([label,count,tone,note])=>n.jsxs("div",{
    className:"portfolio-summary-item "+tone,children:[n.jsx("span",{children:label}),n.jsx("strong",{children:g(count)}),note&&n.jsx("small",{className:"portfolio-summary-note",children:note})]
   },label))}),
+  resaleHistory.length>0&&n.jsx("p",{className:"portfolio-summary-note",children:"Подтверждённые перепродажи за всё время · "+g(resaleHistory.length)}),
   n.jsx(ProjectPendingStatusDetails,{units,rows}),catalogUpdateCaption([...projects,...blocks,...units])
  ]});
 }
 function unitSaleStatusPending(e){
- return !["Продан","Перепродажа","Свободен","Бронь","Резерв","Резерв под перевложение","Резерв владельцев"].includes(String(e.data.status));
+ return !["Продан","Перепродажа","Свободен","Бронь","Резерв","Резерв под перевложение","Резерв владельцев","Предварительная бронь"].includes(unitDisplayStatus(e));
 }
 function ProjectPendingStatusDetails({units,rows}){
  const {records}=projectFinanceIndex(rows), groups=new Map();
