@@ -2053,8 +2053,10 @@ function clientSearchDealLink(deal,reviewedDocuments){
  const reviewed=[...byUrl.values()].filter(doc=>!contract.includes(doc.url)&&!addenda.includes(doc.url));
  const folder=portfolioDocumentUrls(data.documentFolder)[0]||String(data.notes||"").match(/(?:^|\n)Договор:\s*(https:\/\/\S+)/)?.[1];
  const latestContract=signed.find(doc=>doc.role==="signedContract");
- const primary=latestContract?[latestContract.url]:contract;
  const signedAddenda=signed.filter(doc=>doc.role==="signedAddendum"&&(!latestContract||doc.date>=latestContract.date));
+ const documentPath=url=>url.split(/[?#]/,1)[0];
+ const amendmentPaths=new Set(signedAddenda.map(doc=>documentPath(doc.url)));
+ const primary=latestContract?[latestContract.url]:contract.filter(url=>!amendmentPaths.has(documentPath(url)));
  const supplemental=signedAddenda.length?signedAddenda.map(doc=>doc.url):addenda;
  const links=[
   ...primary.map((url,index)=>[url,byUrl.get(url)?.label||(index===0?"Договор":"Документ "+(index+1))]),
@@ -2225,11 +2227,16 @@ function ClientSearchPenaltyTerms({items,terms,documents,gaps}){
    const deal=entry.deal,reviewed=documents?.[deal.id];
    const signed=portfolioDocumentUrls(deal.data.contractDocument).length>0;
    const verified=signed&&deal.data.penaltyThresholdVerified==="Да";
-   const signedDocument=clientSearchSignedDocuments(reviewed).find(document=>document.role==="signedContract");
+   const signedDocuments=clientSearchSignedDocuments(reviewed);
+   const signedDocument=signedDocuments.find(document=>document.role==="signedContract");
+   const linkedPaths=portfolioDocumentUrls(deal.data.contractDocument).map(url=>url.split(/[?#]/,1)[0]);
+   const amendmentInContractField=signedDocuments.some(document=>document.role==="signedAddendum"&&
+    linkedPaths.includes(document.url.split(/[?#]/,1)[0]));
    const contractStatus=signedDocument?
     "Подписанный договор проверен · "+constructionDateText(signedDocument.signedDate||signedDocument.date):
-    signed?"Договор из карточки · последняя редакция требует сверки":
-     contractReviewStatus[gaps?.[deal.id]]||"Подписанный файл договора пока не привязан";
+    amendmentInContractField?"Подписанное допсоглашение проверено · основной договор требует сверки":
+     signed?"Договор из карточки · последняя редакция требует сверки":
+      contractReviewStatus[gaps?.[deal.id]]||"Подписанный файл договора пока не привязан";
    const recorded=String(deal.data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[0].trim();
    const documentTerms=clientSearchLatestTerms(reviewed,"paymentTerms");
    const clientTerms=(verified||signedDocument)&&/(штраф|неустойк|пени|удержан|санкц|просроч|задерж)/i.test(recorded)?recorded:"";
