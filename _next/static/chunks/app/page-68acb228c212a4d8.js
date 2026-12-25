@@ -1342,7 +1342,7 @@ function OverviewMonthlyReceipts({rows}){
  const money=amount=>amount===null?"—":g(amount);
  return n.jsxs("section",{className:"panel overview-monthly-receipts","aria-labelledby":"overview-monthly-title",children:[
   n.jsxs("div",{className:"overview-monthly-heading",children:[
-   n.jsxs("div",{children:[n.jsx("h2",{id:"overview-monthly-title",children:"Поступления от клиентов"}),n.jsx("p",{className:"overview-monthly-period",children:monthLabel})]}),
+   n.jsxs("div",{children:[n.jsx("h2",{id:"overview-monthly-title",children:"Поступления от клиентов"}),n.jsx("p",{className:"overview-monthly-period",children:"Текущий месяц · "+monthLabel})]}),
    n.jsx("span",{className:"overview-monthly-currency",children:"USD"})
   ]}),
   n.jsx("dl",{className:"overview-monthly-values",children:[["План на месяц",plan],["Поступило",received],["Осталось получить",remaining]].map(([label,amount])=>
@@ -1354,6 +1354,39 @@ function OverviewMonthlyReceipts({rows}){
   n.jsx("p",{className:"overview-monthly-note",children:factThrough?[
    "Поступления учтены по ",n.jsx("time",{dateTime:factThrough,children:constructionDateText(factThrough)})
   ]:plan===null||received===null?"Ожидается сверка за текущий месяц":"За этот месяц пока нет очередных платежей"})
+ ]});
+}
+
+function overviewAnnualPaymentTotals(plan,schedule,today){
+ const year=2027;
+ if(plan?.year!==year||!Array.isArray(plan.lines)||Number(today.slice(0,4))>year)return null;
+ const amounts=stageTrackerScheduleAmounts(plan,schedule);
+ if(!amounts)return null;
+ const first=Number(today.slice(0,4))===year?Number(today.slice(5,7))-1:0;
+ const points=plan.lines.flatMap(line=>line.points||[]).filter(point=>
+  Number.isInteger(point.month)&&point.month>=first+1&&point.month<=12&&Number.isFinite(point.amount));
+ const scheduled=amounts.slice(first).reduce((sum,value)=>sum+Math.round(value*100),0);
+ const byStages=points.reduce((sum,point)=>sum+Math.round(point.amount*100),0);
+ return {first,scheduled:scheduled/100,byStages:byStages/100,total:(scheduled+byStages)/100};
+}
+
+function OverviewAnnualPayments({rows}){
+ const today=usePortfolioBaliDate();
+ const calendar=rows.find(row=>row.kind==="expectedPaymentCalendar"&&row.data?.stageTracker2027)?.data;
+ const totals=overviewAnnualPaymentTotals(calendar?.stageTracker2027,calendar?.stageTrackerSchedule2027,today);
+ const dateFormat=new Intl.DateTimeFormat("ru-RU",{month:"long",timeZone:"UTC"});
+ const first=totals&&dateFormat.format(new Date(Date.UTC(2027,totals.first,1)));
+ const period=totals?(totals.first===11?"Декабрь 2027":first.charAt(0).toUpperCase()+first.slice(1)+" – декабрь 2027"):"";
+ return n.jsxs("section",{className:"panel overview-monthly-receipts overview-annual-payments","aria-labelledby":"overview-annual-title",children:[
+  n.jsxs("div",{className:"overview-monthly-heading",children:[
+   n.jsxs("div",{children:[n.jsx("h2",{id:"overview-annual-title",children:"Ожидаемые платежи 2027"}),period&&n.jsx("p",{className:"overview-monthly-period",children:period})]}),
+   n.jsx("span",{className:"overview-monthly-currency",children:"USD"})
+  ]}),
+  totals?n.jsx("dl",{className:"overview-monthly-values",children:[
+   ["Платежи по графику",totals.scheduled],["Привязки к этапам",totals.byStages],["Итого",totals.total]
+  ].map(([label,amount])=>n.jsxs("div",{children:[n.jsx("dt",{children:label}),n.jsx("dd",{children:g(amount)})]},label))}):
+   n.jsx("p",{className:"overview-monthly-note",children:today>="2028-01-01"?"Плановый период завершён.":"План ожидается."}),
+  totals&&n.jsx("a",{className:"overview-plan-link",href:"#stage-tracker",children:"Подробнее в этапах строительства →"})
  ]});
 }
 
@@ -1395,6 +1428,13 @@ function sourceFinanceProjectRows(rows,data,detail){
    if(completeSplit){
     for(const part of parts)result.push(line({cash:entry.cash.filter(row=>row.projectPart===part),plan:entry.plan.filter(row=>row.projectPart===part)},part,true));
    }else result.push(line(entry,label,false));
+  }
+  if(detail==="cash"){
+   for(const [project,entry] of ledger.projects){
+    if(sourceNames.has(project)||project==="Не указан в источнике"||!entry.cash.length)continue;
+    result.push({project,label:project==="Green Village"?legacyGreenVillageLabel:project,cash:sourceOverdueTotal(entry.cash)});
+   }
+   if(ledger.unassigned.length)result.push({project:"unassigned",label:"Без привязки к проекту",cash:sourceOverdueTotal(ledger.unassigned)});
   }
   return result;
  }
@@ -1441,7 +1481,8 @@ function SourceFinanceCashReconciliation({data,ledger,activeTotal,sourceNames}){
   ["Все поступления по Финансисту",allCash]
  ];
  return n.jsxs("details",{className:"source-finance-method overview-finance-reconciliation",children:[
-  n.jsx("summary",{children:"Все поступления, включая архивные"}),
+  n.jsx("summary",{children:"Как сверены поступления"}),
+  n.jsx("p",{children:"Клиентские оплаты через транзитные счета включены. Внутренние переводы и зачёты учитываются без повторного начисления поступлений."}),
   n.jsx("dl",{children:numbers.map(([name,value])=>n.jsxs("div",{children:[n.jsx("dt",{children:name}),n.jsx("dd",{children:csMoney(value)})]},name))}),
   Number.isFinite(data.cashReceived)&&n.jsxs("p",{children:["Сводный итог Fact Payments с подтверждёнными корректировками · ",n.jsx("strong",{children:csMoney(data.cashReceived)})]}),
   Number.isFinite(data.clientRefunds)&&n.jsxs("p",{children:["Возвраты клиентам по Финансисту · ",csMoney(data.clientRefunds),". Поступления показаны до вычета возвратов."]})
@@ -1460,11 +1501,12 @@ function SourceFinanceSummary({rows}){
  const overdueAmount=overdueSnapshot?sourceOverdueTotal(overduePaymentsInTotal):null;
  const overdueReview=detail==="overdue"?overviewContractualOverdue(rows,data,today):null;
  const activeCash=ledger?sourceOverdueTotal(ledger.cashRows.filter(row=>sourceNames.has(row.project))):Number(data.cashReceived);
+ const totalCash=ledger?sourceOverdueTotal(ledger.cashRows):activeCash;
  const activePlan=ledger?sourceOverdueTotal(ledger.planRows.filter(row=>!row.isLegacy&&sourceNames.has(row.project))):Number(data.expectedOther);
  const checkedDate=sourceFinanceCheckedDate(data);
  const showGreenBalance=greenBalance?.overviewReady===true&&Number.isFinite(greenBalance.amountUSD);
  const metrics=[
-  ["cash","Получено от клиентов",activeCash,ledger?"По действующим проектам · Финансист":sourceCashStartCaption(data.cashStartDate)],
+  ["cash","Получено от клиентов",totalCash,ledger?"За весь период, включая старый Green Village":sourceCashStartCaption(data.cashStartDate)],
   ["expected","Осталось получить от клиентов",activePlan,"По действующему плану"],
   ["overdue","Просроченная задолженность от клиентов",overdueAmount,"Входит в плановые платежи"],
   ...(showGreenBalance?[["green","К перевложению",greenBalance.amountUSD,legacyGreenVillageLabel]]:[])
@@ -1474,8 +1516,8 @@ function SourceFinanceSummary({rows}){
  const planUrl=data.planSourceUrl||data.sourceUrl||sourceFinanceDefaultUrl;
  const metricValue=value=>Number.isFinite(value)?[g(value),n.jsx("small",{children:" USD"})]:"—";
  const totalRow=ledger&&n.jsxs("tfoot",{children:n.jsxs("tr",{children:[
-  n.jsx("th",{scope:"row",children:"По действующим проектам"}),
-  ...[activeCash,activePlan,overdueAmount].map((value,index)=>n.jsx("td",{className:"amount",children:Number.isFinite(value)?g(value):"—"},index))
+  n.jsx("th",{scope:"row",children:detail==="cash"?"Итого":"По действующим проектам"}),
+  ...[detail==="cash"?totalCash:activeCash,activePlan,overdueAmount].map((value,index)=>n.jsx("td",{className:"amount",children:Number.isFinite(value)?g(value):"—"},index))
  ]})});
  return n.jsxs("section",{className:"panel source-finance-summary","aria-label":"Расчёты с клиентами",children:[
   n.jsxs("div",{className:"source-finance-heading",children:[
@@ -1964,8 +2006,8 @@ function ClientSearchExpenses({entry,asOfDate}){
 
 function ClientSearchConcerns({items}){
  if(!items.length)return null;
- return n.jsxs("section",{className:"client-search-concerns","aria-label":"Претензии и замечания клиента",children:[
-  n.jsx("h4",{children:"Претензии и замечания клиента"}),
+ return n.jsxs("section",{className:"client-search-concerns","aria-label":"Актуальные претензии клиента",children:[
+  n.jsx("h4",{children:"Актуальные претензии клиента"}),
   items.map((item,index)=>n.jsxs("article",{className:"cs-claim",id:item.anchor,children:[
    n.jsxs("header",{className:"cs-section-heading",children:[
     n.jsx("strong",{children:item.title}),
@@ -2023,6 +2065,10 @@ function clientSearchVerifiedConstruction(deal,terms){
  return [terms.deadline,constructionDateText(terms.deadline)].includes(deal.data.constructionDeadline)?terms:undefined;
 }
 
+function activeConstructionClaim(claim){
+ return ["requested","disputed","open","pending"].includes(claim?.status);
+}
+
 function ClientSearchConstruction({entry,terms,figures,model}){
  const deal=entry.deal;
  if(!deal||!model)return null;
@@ -2032,17 +2078,16 @@ function ClientSearchConstruction({entry,terms,figures,model}){
  const fallbackTerms=data.contractDocument&&contractLink?fallback:"";
  const sourceDeadline=terms?.deadline||data.constructionDeadline;
  const deadline=sourceDeadline?constructionDateText(sourceDeadline):"";
- if(!terms&&!fallbackTerms&&!deadline)return null;
  const grace=Number.isInteger(terms?.graceMonths)?russianCount(terms.graceMonths,"месяц","месяца","месяцев"):"";
  const rate=terms&&Number.isFinite(terms.ratePercent)&&terms.ratePercent>0?terms.ratePercent:null;
  const period=terms?.period==="year"?"в год":terms?.period==="month"?"в месяц":"";
  const base=terms?.base==="price"?model.totals.price:terms?.base==="paid"?figures.paid:null;
  const indicative=rate!==null&&period&&Number.isFinite(base)&&base>0?Math.round(base*rate)/100:null;
- const claim=terms?.claim;
+ const claim=activeConstructionClaim(terms?.claim);
  const completion=terms?.completion;
- return n.jsxs("section",{className:"cs-construction","aria-label":"Срок строительства и компенсация",children:[
+ return n.jsxs("section",{className:"cs-penalty-party cs-construction","aria-label":"Для девелопера",children:[
   n.jsxs("div",{className:"cs-section-heading",children:[
-   n.jsx("h5",{children:"Срок строительства и компенсация"}),
+   n.jsx("h6",{children:"Для девелопера"}),
    indicative!==null&&n.jsx("strong",{className:"cs-section-amount",children:csMoney(indicative)+" "+period})
   ]}),
   n.jsxs("dl",{className:"cs-construction-lines",children:[
@@ -2050,7 +2095,7 @@ function ClientSearchConstruction({entry,terms,figures,model}){
    grace&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Допустимая задержка"}),n.jsx("dd",{children:grace})]}),
    rate!==null&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Ставка по договору"}),n.jsx("dd",{children:g(rate)+"% "+period+" "+(terms.base==="price"?"от стоимости объекта":"от внесённой суммы")})]})
   ]}),
-  terms?.terms?n.jsx("p",{className:"cs-contract-text",children:terms.terms}):fallbackTerms?n.jsx("p",{className:"cs-contract-text",children:fallbackTerms}):n.jsx("p",{children:"Условия компенсации в карточке договора пока не подтверждены."}),
+  terms?.terms?n.jsx("p",{className:"cs-contract-text",children:terms.terms}):fallbackTerms?n.jsx("p",{className:"cs-contract-text",children:fallbackTerms}):n.jsx("p",{children:"Условия компенсации по договору пока не подтверждены."}),
   claim&&n.jsx("a",{className:"cs-link",href:"#claim-"+deal.id,onClick:event=>{
    event.preventDefault();
    document.getElementById("claim-"+deal.id)?.scrollIntoView({block:"center"});
@@ -2060,6 +2105,37 @@ function ClientSearchConstruction({entry,terms,figures,model}){
    terms&&n.jsx(PortfolioVerification,{label:terms.clause?"Условия сверены · "+terms.clause:"Условия сверены",href:terms.sourceUrl}),
    !terms&&fallbackTerms&&contractLink
   ]})
+ ]});
+}
+
+function ClientSearchPenaltyTerms({items,terms,documents}){
+ const deals=[...new Map(items.filter(item=>item.model&&item.entry.deal).map(item=>[item.entry.deal.id,item])).values()];
+ if(!deals.length)return null;
+ return n.jsxs("section",{className:"client-search-penalties","aria-label":"Штрафы и компенсации по договорам",children:[
+  n.jsx("h4",{children:"Штрафы и компенсации по договорам"}),
+  ...deals.map(({entry,model,figures})=>{
+   const deal=entry.deal,reviewed=documents?.[deal.id];
+   const signed=portfolioDocumentUrls(deal.data.contractDocument).length>0;
+   const verified=signed&&deal.data.penaltyThresholdVerified==="Да";
+   const signedDocument=reviewed?.some(document=>document.role==="signedContract");
+   const recorded=String(deal.data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[0].trim();
+   const clientTerms=(verified||signedDocument)&&/(штраф|неустойк|пени|удержан|санкц|просроч|задерж)/i.test(recorded)?recorded:"";
+   return n.jsxs("article",{className:"cs-penalty-deal",children:[
+    n.jsxs("header",{className:"cs-section-heading",children:[
+     n.jsxs("div",{children:[n.jsx("h5",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel})]}),
+     clientSearchDealLink(deal,reviewed)
+    ]}),
+    n.jsxs("div",{className:"cs-penalty-parties",children:[
+     n.jsxs("section",{className:"cs-penalty-party","aria-label":"Для клиента",children:[
+      n.jsx("h6",{children:"Для клиента"}),
+      (verified||model.totals.penaltyAccrued>0)&&n.jsx(ClientSearchPenalty,{deal,model,verified}),
+      clientTerms&&(verified?n.jsxs("details",{children:[n.jsx("summary",{children:"Формулировка договора"}),n.jsx("p",{className:"cs-contract-text",children:clientTerms})]}):n.jsx("p",{className:"cs-contract-text",children:clientTerms})),
+      !clientTerms&&!verified&&n.jsx("p",{children:"Условия штрафов по договору пока не подтверждены."})
+     ]}),
+     n.jsx(ClientSearchConstruction,{entry,terms:clientSearchVerifiedConstruction(deal,terms?.[deal.id]),figures,model})
+    ]})
+   ]},deal.id);
+  })
  ]});
 }
 
@@ -2100,19 +2176,17 @@ function ClientSearchReviewedAddenda({documents}){
  ]});
 }
 
-function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpen,expense,reviewedDocuments}){
+function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpen,reviewedDocuments}){
  const deal=entry.deal;
  const metrics=figures&&!figures.pendingNote?[
-  [finance?"Получено по Финансисту":"Получено по сделке",figures.cash,"cs-paid"],["Осталось оплатить",figures.remaining],
-  ...(figures.credits>0?[["Зачтено в оплату",figures.credits],["Оплачено с зачётами",figures.paid]]:[]),
+  ["Получено",figures.cash,"cs-paid"],["Осталось оплатить",figures.remaining],
   ...(figures.overdue>0?[["Просрочка по платежам",figures.overdue,"cs-late",figures.latePayments]]:[]),
-  ...(model.totals.penaltyAccrued>0?[["Начислено клиенту штрафов",model.totals.penaltyAccrued,"cs-late"]]:[]),
-  ...(Number.isFinite(expense?.total)?[["Выплачено расходов",expense.total]]:[])
+  ...(figures.credits>0?[["Зачтено в оплату",figures.credits],["Оплачено с зачётами",figures.paid]]:[])
  ]:[];
  const difference=figures?.verifiedPlan&&Number.isFinite(model?.totals.remaining)&&Math.abs(model.totals.remaining-figures.remaining)>=0.01;
  const hasLedger=finance?.cash?.length>0||finance?.plan?.length>0;
  const atHandover=(finance?.plan||[]).filter(row=>row.handoverAgreement);
- const construction=terms||deal?.data.constructionDeadline||String(deal?.data.penaltyTerms||"").includes("Неустойка девелопера за просрочку строительства:");
+ const deadline=terms?.deadline||deal?.data.constructionDeadline;
  return n.jsxs("section",{className:"client-search-unit",id:"search-unit-"+entry.key,tabIndex:-1,children:[
   n.jsxs("header",{className:"cs-unit-heading",children:[
    n.jsxs("div",{children:[n.jsx("h4",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel})]}),
@@ -2122,11 +2196,10 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
    metrics.length>0&&n.jsx(ClientSearchMetrics,{items:metrics}),
    atHandover.length>0&&n.jsx("p",{className:"cs-credit-note",children:handoverPaymentLabel+" · "+csMoney(sourceOverdueTotal(atHandover))+" · устная договорённость"}),
    finance&&n.jsx(FinancierVerification,{ledger,label:"Оплаты и план сверены"}),
-   figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по Финансисту."}),
+   figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по текущему плану."}),
    figures.pendingNote?n.jsx("p",{className:"cs-difference",children:figures.pendingNote}):!figures.verifiedPlan&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
-   (model.totals.penaltyAccrued>0||deal?.data.penaltyThresholdVerified==="Да"&&clientSearchDealLink(deal))&&n.jsx(ClientSearchPenalty,{deal,model}),
+   deadline&&n.jsx("small",{className:"cs-unit-deadline",children:"Срок строительства · "+constructionDateText(deadline)}),
    n.jsx(ClientSearchReviewedAddenda,{documents:reviewedDocuments}),
-   construction&&n.jsx(ClientSearchConstruction,{entry,terms,figures,model}),
    (model.payments.length>0||hasLedger)&&n.jsx(ClientSearchPayments,{model,finance,ledger}),
    !model.payments.length&&!hasLedger&&n.jsx("p",{children:"График и история поступлений пока отсутствуют."})
   ]}):n.jsx("p",{children:entry.agreement?"Оплаты и остаток указаны в общей сводке по договору.":deal?"Статус сделки · "+deal.data.status:"Действующая сделка пока не указана."})
@@ -2153,12 +2226,12 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  const past=items.filter(item=>item.entry.unit&&!current.includes(item));
  const constructionClaims=entries.flatMap(entry=>{
   const claim=clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id])?.claim;
-  return claim?[{...claim,dealId:entry.deal.id,anchor:"claim-"+entry.deal.id,
+  return activeConstructionClaim(claim)?[{...claim,dealId:entry.deal.id,anchor:"claim-"+entry.deal.id,
    title:"Компенсация за задержку строительства",projectLabel:entry.projectLabel,unitLabel:entry.unitLabel,
    status:claim.status==="disputed"?"Претензия оспаривается":"Клиент запросил компенсацию",
    sourceLabel:"Претензия"}]:[];
  });
- const verifiedConcerns=(source?.clientConcerns?.schemaVersion===1?source.clientConcerns.byClient?.[first.clientId]:null)||[];
+ const verifiedConcerns=((source?.clientConcerns?.schemaVersion===1?source.clientConcerns.byClient?.[first.clientId]:null)||[]).filter(concern=>concern.reviewState==="open");
  const concerns=[...constructionClaims,...verifiedConcerns.map(concern=>{
   const matchingEntry=entries.find(entry=>entry.deal?.id===concern.dealId);
   return {...concern,projectLabel:matchingEntry?.projectLabel||concern.projectLabel,unitLabel:matchingEntry?.unitLabel||concern.unitLabel};
@@ -2186,13 +2259,12 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  const latePayments=[...new Map(totals.flatMap(item=>item.latePayments).map(item=>[item.key,item])).values()];
  const partial=current.some(item=>!item.figures&&!item.entry.agreement)||totals.some(item=>!Number.isFinite(item.paid)||!Number.isFinite(item.remaining));
  const totalItems=[
-  [financierCash!==null?"Получено по Финансисту":"Получено по подтверждениям",financierCash??cash,"cs-paid"],["Осталось оплатить",remaining],
-  ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[]),
+  ["Получено",financierCash??cash,"cs-paid"],["Осталось оплатить",remaining],
   ...(overdue>0?[["Просрочка по платежам",overdue,"cs-late",latePayments]]:[]),
-  ...(Number.isFinite(expenses?.total)?[["Выплачено расходов",expenses.total]]:[])
+  ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[])
  ];
  const unitSummary=({entry,model,finance,figures})=>n.jsx(ClientSearchUnitSummary,{
-  entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id]),expense:expenses?.byDeal?.[entry.deal?.id],
+  entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id]),
   reviewedDocuments:reviewedDocs?.[entry.deal?.id],onOpen
  },entry.key);
  return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
@@ -2206,22 +2278,23 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
     onOpen:()=>onOpen(match.unit,match.deal)
    })},match.key))}),
   first.clientId&&visible&&n.jsxs("aside",{className:"client-search-summary","aria-label":"Сводка по клиенту",children:[
-   (paid!==null||remaining!==null||Number.isFinite(expenses?.total))&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
+   (paid!==null||remaining!==null)&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплату зачтено · "+csMoney(credits)}),
    financierCash!==null&&unverifiedCash>0&&n.jsx("p",{className:"cs-credit-note",children:"По подтверждениям в карточках сделок требуется сверить дополнительно "+csMoney(unverifiedCash)+"."}),
    partial&&totals.some(item=>Number.isFinite(item.paid)||Number.isFinite(item.remaining))&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
-   n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
-   n.jsx(ClientSearchConcerns,{items:concerns}),
    !entries.some(entry=>entry.unit)&&n.jsx("p",{children:"В базе пока нет связанных с клиентом юнитов."}),
    current.length>1&&n.jsx("nav",{className:"cs-unit-jumps","aria-label":"Перейти к юниту в сводке",children:current.map(({entry})=>n.jsx("button",{className:"cs-jump",type:"button",title:entry.projectLabel,onClick:()=>document.getElementById("search-unit-"+entry.key)?.focus(),children:entry.unitLabel},entry.key))}),
    current.map(unitSummary),
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows,searchPreview:true})]},agreement.id)),
-   past.length>0&&n.jsxs("details",{className:"cs-history",children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]})
+   past.length>0&&n.jsxs("details",{className:"cs-history",children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]}),
+   n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
+   n.jsx(ClientSearchPenaltyTerms,{items:current,terms,documents:reviewedDocs}),
+   n.jsx(ClientSearchConcerns,{items:concerns})
   ]})
  ]});
 }
 
-function ClientSearchPenalty({deal,model}){
+function ClientSearchPenalty({deal,model,verified}){
  const d=deal.data,totals=model.totals;
  const terms=String(d.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:/i)[0].replace(/\s+/g," ").toLowerCase();
  const number=value=>value!==""&&value!=null&&Number.isFinite(Number(value))?Number(value):null;
@@ -2230,7 +2303,7 @@ function ClientSearchPenalty({deal,model}){
   lines.push(n.jsxs("div",{children:[n.jsx("span",{children:label}),n.jsx("strong",{children:value})]},key));
  }
  const tiers=[];
- for(const slot of [30,60,100]){
+ for(const slot of verified?[30,60,100]:[]){
   const percent=number(d["penalty"+slot+"Percent"]);
   if(percent===null||percent<=0)continue;
   const days=number(d["penalty"+slot+"Days"])??slot;
@@ -2278,9 +2351,7 @@ function ClientSearchPenalty({deal,model}){
   line(title,explanation+(reached&&totals.price>0?" · "+csMoney(Math.round(totals.price*buyback.percent)/100):""));
  }
  if(!lines.length)return null;
- return n.jsxs("details",{className:"client-search-terms",open:totals.penaltyAccrued>0||estimate>0,children:[
-  n.jsx("summary",{children:tiers.length?"Условия штрафов за просрочку оплаты":"Начисленные штрафы"}),...lines
- ]});
+ return n.jsx("div",{className:"client-search-terms",children:lines});
 }
 
 function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
@@ -3323,6 +3394,51 @@ function OverviewInventory({units,projects,blocks,clients}){
   ]})
  ]});
 }
+function overviewInventoryByProject(units,projects,blocks){
+ const blockById=new Map(blocks.map(block=>[block.id,block]));
+ const unitsByProject=new Map();
+ for(const unit of units){
+  const parent=unit.data.project||blockById.get(unit.data.block)?.data.project;
+  if(!unitsByProject.has(parent))unitsByProject.set(parent,[]);
+  unitsByProject.get(parent).push(unit);
+ }
+ const entries=projects.flatMap(project=>{
+  const available=unitsByProject.get(project.id)||[];
+  const planned=inventoryCounts(0,[project]).total;
+  const parent={id:project.id,label:portfolioProjectDisplayName(project),count:available.length,planned,archived:project.data.recordType==="Исторический"};
+  if(parent.archived)return [parent];
+  const split=(id,label,subset)=>({id,label,count:subset.length,planned:0});
+  if(project.id==="b6f0b021-e5b0-40c3-9b90-7b21c6b915d6"){
+   const parts=blocks.filter(block=>block.data.project===project.id&&/^U Villas [12]$/.test(block.data.name));
+   if(parts.length===2){
+    const inGroup=available.filter(unit=>parts.some(part=>part.id===unit.data.block));
+    if(inGroup.length===available.length)return parts.map(part=>split(part.id,part.data.name,available.filter(unit=>unit.data.block===part.id)));
+   }
+  }
+  if(project.id==="ebdb6b9e-218b-4da6-9479-eb009051a456"){
+   const coastal=available.filter(unit=>unit.data.block==="790c9ace-5fde-40d6-9e2f-19654e787e27");
+   return [{...parent,label:"XO Nusa Dua",count:available.length-coastal.length},split("coastal","Coastal Village",coastal)];
+  }
+  if(project.id===pandawaDreamVillage.projectId&&blocks.some(block=>block.id===pandawaDreamVillage.id)){
+   const villas=available.filter(unit=>unit.data.block===pandawaDreamVillage.id);
+   return [{...parent,count:available.length-villas.length},split(pandawaDreamVillage.id,"Pandawa Dream Village",villas)];
+  }
+  return [parent];
+ });
+ const unassigned=units.length-entries.reduce((sum,item)=>sum+item.count,0);
+ if(unassigned>0)entries.push({id:"unassigned",label:"Без проекта",count:unassigned,planned:0});
+ return entries;
+}
+function OverviewProjectInventory({units,projects,blocks}){
+ const items=overviewInventoryByProject(units,orderedPortfolioProjects(projects,blocks),blocks);
+ return n.jsxs("section",{className:"panel overview-project-inventory","aria-labelledby":"overview-project-inventory-title",children:[
+  n.jsx("h2",{id:"overview-project-inventory-title",children:"Юниты по проектам"}),
+  n.jsx("dl",{className:"overview-project-counts",children:items.map(item=>n.jsxs("div",{children:[
+   n.jsx("dt",{children:item.label}),
+   n.jsxs("dd",{children:[item.archived&&item.count===0?"Архив":g(item.count),item.planned>0&&n.jsx("small",{children:"+"+g(item.planned)+" в плане"})]})
+  ]},item.id))})
+ ]});
+}
 function PortfolioInventorySummary({rows,units,projects,blocks}){
  const {total,note}=inventoryCounts(units.length,projects);
  const {primary,resold,listed,resaleHistory}=portfolioUnitSales(rows,units);
@@ -3406,7 +3522,7 @@ function cardSaleInfo(unit){
   n.jsxs("summary",{children:[n.jsx(ep.A,{size:14,"aria-hidden":true}),"Дополнительные разделы"]}),
   n.jsx(eY,{children:secondaryWorkspaceSections.map(renderWorkspaceNavItem)})
  ]})
-]}),(0,n.jsxs)(eK,{children:[(0,n.jsx)(F,{variant:"ghost",onClick:async()=>{await (0,H.wx)().auth.signOut(),window.location.assign((0,H.X4)("/login/"))},children:"Выйти"}),(0,n.jsxs)("div",{className:"sidebar-note",children:["Отдельная база 2.0",(0,n.jsx)("small",{children:"Текущий каталог сохранён"}),(0,n.jsxs)("a",{href:"http://127.0.0.1:5173/",target:"_blank",rel:"noreferrer",children:["Открыть версию 1 ",(0,n.jsx)(en.A,{size:14})]})]}),(0,n.jsxs)("div",{className:"profile",children:[(0,n.jsx)("span",{children:"В"}),(0,n.jsxs)("div",{children:[G,(0,n.jsx)("small",{children:"Локальное рабочее пространство"})]})]})]})]}),(0,n.jsxs)(eR,{children:[(0,n.jsxs)("header",{className:"topbar",children:[(0,n.jsxs)("div",{children:[(0,n.jsx)(eP,{}),(0,n.jsx)("span",{children:"Рабочее пространство"}),(0,n.jsx)(ep.A,{size:14}),(0,n.jsx)("strong",{children:aR.find(e=>e[0]===A)?.[1]})]}),(0,n.jsx)(F,{variant:"ghost",size:"icon","aria-label":"Обновить данные",onClick:()=>void eX(),children:(0,n.jsx)(ex.A,{size:17})})]}),(0,n.jsxs)("main",{className:A==="stage-tracker"?"workspace st-workspace":A==="stage-payments"?"workspace workspace-payment-plan":A==="unit-search"?"workspace workspace-client-search":A==="overview"?"workspace overview-workspace":"workspace",children:[(0,n.jsxs)("div",{className:A==="overview"?"page-heading overview-heading":"page-heading",children:[(0,n.jsxs)("div",{children:[(0,n.jsxs)("p",{className:"eyebrow",children:["ПОРТФЕЛЬ / ",String(aR.findIndex(e=>e[0]===A)+1).padStart(2,"0")]}),(0,n.jsx)("h1",{children:aR.find(e=>e[0]===A)?.[1]}),(0,n.jsx)("p",{children:aK[A]})]}),et&&(0,n.jsxs)(F,{disabled:M||!!R,onClick:()=>eH(et),children:[(0,n.jsx)(eu.A,{}),"Добавить: ",x[et].toLowerCase()]})]}),R&&z.length===0?(0,n.jsxs)("div",{className:"notice error",role:"alert",children:[R,J?(0,n.jsx)("a",{className:"button-link",href:(0,H.X4)("/login/"),target:"_top",children:"Войти в систему"}):(0,n.jsx)(F,{variant:"outline",onClick:()=>void eX(),children:"Повторить"})]}):M&&z.length===0?(0,n.jsxs)("div",{className:"loading",children:[(0,n.jsx)(ej.A,{className:"animate-spin"}),"Подключаемся к рабочей базе… При временном сбое программа автоматически повторит запрос."]}):(0,n.jsxs)(n.Fragment,{children:[R&&(0,n.jsxs)("div",{className:"notice error",role:"alert",children:["Нет свежего подключения к базе. Показаны ранее загруженные данные; сохранение временно недоступно. ",R,(0,n.jsx)(F,{variant:"outline",disabled:M,onClick:()=>void eX(),children:M?"Подключаемся…":"Обновить подключение"})]}),"unit-search"===A&&renderClientUnitSearch(),"overview"===A&&(0,n.jsxs)(n.Fragment,{children:[n.jsxs("div",{className:"overview-highlights",children:[n.jsx(OverviewMonthlyReceipts,{rows:z}),n.jsx(OverviewInventory,{units:e1("unit"),projects:e1("project"),blocks:e1("block"),clients:e1("client")})]}),n.jsx(SourceFinanceSummary,{rows:z}),!hasSourceFinanceSummary(z)&&(0,n.jsxs)("div",{className:"metrics",children:[(0,n.jsx)(aq,{label:"Ожидаемые поступления",value:g(ao(am)),note:"USD \xb7 действующие сделки"}),(0,n.jsx)(aq,{label:"Получено",value:g(e1("receipt").filter(e=>{let a;return a=z.find(a=>"payment"===a.kind&&a.id===e.data.payment),av(z.find(e=>"deal"===e.kind&&e.id===a?.data.deal))&&"Подтверждено"===e.data.status&&(!e.data.method||"Деньги"===e.data.method||"Зачёт"===e.data.method&&budgetResaleReceipt(e))}).reduce((e,a)=>e+budgetAmount(a),0)),note:"USD \xb7 оплаты продаж компании"})]}),aM()]}),"projects"===A&&(0,n.jsxs)(n.Fragment,{children:[n.jsx(PortfolioInventorySummary,{rows:z,units:e1("unit"),projects:e1("project"),blocks:e1("block")}),e1("project").length?orderedPortfolioProjects(e1("project"),e1("block")).filter(e=>!es||projectClientSearchText(e,z).includes(es.toLowerCase())).map(e=>{let t;const numberedGrid=e.id==="ebdb6b9e-218b-4da6-9479-eb009051a456",projectUnits=e1("unit").filter(u=>eQ(u)===e.id),inventory=inventoryCounts(projectUnits.length,[e]);return"Исторический"===e.data.recordType?(0,n.jsx)(aP,{project:e,rows:z,query:es,onSelect:e=>"project"===e.kind?a(e.id):eN(e),onAdd:()=>eH("historicalUnit",void 0,{project:e.id}),onReviewSaved:applyManualReviewRecord},e.id):(0,n.jsxs)("section",{className:"panel project-panel",children:[(0,n.jsxs)("div",{className:"panel-heading",children:[(0,n.jsxs)("div",{className:"project-title",children:[(0,n.jsx)("button",{className:"project-toggle","aria-label":(p.has(e.id)?"Свернуть ":"Развернуть ")+e.data.name,"aria-expanded":p.has(e.id),"aria-controls":"project-content-"+e.id,onClick:()=>v(a=>{let t=new Set(a);return t.has(e.id)?t.delete(e.id):t.add(e.id),t}),children:(0,n.jsx)(ep.A,{size:22})}),(0,n.jsx)("span",{className:"project-icon",children:(0,n.jsx)(Q.A,{})}),(0,n.jsxs)("div",{children:[(0,n.jsxs)("div",{className:"project-name-status",children:[(0,n.jsx)("button",{onClick:()=>a(e.id),children:(0,n.jsx)("h2",{children:portfolioProjectDisplayName(e)})}),n.jsx(ConstructionStageTrigger,{project:e,rows:z})]}),(0,n.jsxs)("p",{children:[projectLocationLink(e)," \xb7 ","Виллы без блоков"===e.data.structure?"Комплекс вилл":russianCount(e1("block").filter(a=>a.data.project===e.id).length,"блок","блока","блоков")," \xb7 ",russianCount(inventory.total,"юнит","юнита","юнитов"),inventory.note?" с учётом плана":""]}),inventory.note&&n.jsx("p",{className:"project-catalog-summary",children:inventory.note}),(0,n.jsx)("p",{className:"project-completion-caption",children:projectCompletionCaption(e,e1("block"))}),e.data.catalogSummary&&n.jsx("p",{className:"project-catalog-summary",children:e.data.catalogSummary}),n.jsx(RecordManualReviewButton,{project:e,rows:z,onSaved:applyManualReviewRecord})]})]}),(0,n.jsxs)("div",{className:"toolbar-actions",children:[(0,n.jsxs)(F,{variant:"outline",onClick:()=>a(e.id),children:[(0,n.jsx)(ea.A,{}),"О проекте и документы"]})]})]}),n.jsx(ProjectFinancePilot,{project:e,units:projectUnits,rows:z,onSelect:eN}),n.jsx(WholeHotelProjectAgreements,{project:e,rows:z}),(0,n.jsxs)("div",{className:"project-aligned-content project-card-scale-scope",id:"project-content-"+e.id,hidden:!p.has(e.id),style:{"--project-unit-card-scale":unitCardScale/100},children:[n.jsx(ProjectUnitStatusSummary,{project:e,units:projectUnits,rows:z}),e.id==="72dece04-8cba-44e5-8cb2-c88a7cc15354"&&n.jsx(MelastiExcludedInventory,{project:e,rows:z,refresh:eX,unavailable:M||!!R}),renderProjectSiteplan(e,e1("unit").filter(u=>eQ(u)===e.id),eN,az,aT,u=>n.jsxs("button",{className:"unit-tile "+az(unitDisplayStatus(u)),onClick:()=>eN(u),children:[n.jsx("strong",{children:/^Вилла\s/i.test(u.data.name)?u.data.name:"Вилла "+u.data.name}),n.jsxs("span",{children:[livingAreaDisplay(u),Number(u.data.bedrooms)>0?` · ${u.data.bedrooms} сп.`:""]}),n.jsx("span",{className:"badge unit-status "+az(unitDisplayStatus(u)),children:aT(unitDisplayStatus(u))}),a_(u),n.jsxs("span",{className:"unit-sale-price",style:{borderTop:"none",paddingTop:0,marginTop:8},children:[n.jsx("span",{children:u.data.sourceClientStatus==="Перенос в процессе"?"Планируемый перенос":"Клиент по источнику"}),n.jsx("small",{className:"source-client",style:{margin:0},children:u.data.clientNameSource||"—"})]})]},u.id),()=>aA(e1("unit").filter(u=>eQ(u)===e.id),"unit"),n.jsxs(n.Fragment,{children:["Виллы без блоков"===e.data.structure&&(t=e1("unit").filter(a=>!a.data.block&&a.data.project===e.id).sort((a,b)=>spatialY(a)-spatialY(b)||spatialX(a)-spatialX(b)),(0,n.jsx)("div",{className:"block-body",children:(0,n.jsxs)(ai,{defaultValue:"grid",className:"unit-card-view-tabs",children:[n.jsxs(UnitCardViewHeader,{scaleControl,children:[(0,n.jsxs)(ad,{value:"grid",children:[(0,n.jsx)(em.A,{size:15}),"Шахматка"]}),(0,n.jsxs)(ad,{value:"list",children:[(0,n.jsx)(eh.A,{size:15}),"Список вилл"]})]}),(0,n.jsxs)(ac,{value:"grid",className:"unit-card-grid-panel",children:[(0,n.jsx)("div",{className:"unit-scroll",children:(0,n.jsx)("div",{className:"unit-grid",style:{gridTemplateColumns:`repeat(${spatialColumns(t)}, var(--project-scaled-card-width,var(--unit-card-width)))`},children:t.map(e=>(0,n.jsxs)("button",{className:"unit-tile "+az(unitDisplayStatus(e)),style:{gridColumn:spatialX(e),gridRow:spatialY(e)},onClick:()=>eN(e),children:[(0,n.jsx)("strong",{children:unitCardHeading(e)}),(0,n.jsxs)("span",{children:[livingAreaDisplay(e),Number(e.data.bedrooms)>0?` \xb7 ${e.data.bedrooms} сп.`:""]}),(0,n.jsx)("span",{className:"badge unit-status "+az(unitDisplayStatus(e)),children:aT(unitDisplayStatus(e))}),a_(e),(0,n.jsxs)("span",{className:"unit-sale-price",style:{borderTop:"none",paddingTop:0,marginTop:8},children:[(0,n.jsx)("span",{children:e.data.sourceClientStatus==="Перенос в процессе"?"Планируемый перенос":"Клиент по источнику"}),(0,n.jsx)("small",{className:"source-client",style:{margin:0},children:e.data.clientNameSource||"—"})]})]},e.id))})}),!t.length&&(0,n.jsx)("p",{className:"muted-note",children:"Добавьте первую виллу комплекса."})]}),(0,n.jsx)(ac,{value:"list",children:aA(t,"unit")})]})})),ae(e.id).map(e=>(0,n.jsxs)("details",{className:"block",children:[(0,n.jsxs)("summary",{children:[(0,n.jsx)(ep.A,{size:18}),(0,n.jsx)("strong",{children:e.data.name}),(0,n.jsx)("span",{children:e.data.type}),(0,n.jsxs)("span",{className:"badge",children:[russianCount(e1("unit").filter(a=>a.data.block===e.id).length,"юнит","юнита","юнитов")]})]}),(0,n.jsxs)("div",{className:"block-body",children:[(0,n.jsxs)("div",{className:"toolbar",children:[(0,n.jsxs)(F,{variant:"ghost",onClick:()=>eH("block",e),children:[(0,n.jsx)(D.A,{}),"Изменить блок"]}),(0,n.jsxs)(F,{variant:"outline",onClick:()=>eH("unit",void 0,{block:e.id,type:"Виллы"===e.data.type?"Вилла":"Апартаменты",positionX:e1("unit").filter(a=>a.data.block===e.id).length+1}),children:[(0,n.jsx)(eu.A,{}),"Юнит"]})]}),(0,n.jsxs)(ai,{defaultValue:"grid",className:"unit-card-view-tabs",children:[n.jsxs(UnitCardViewHeader,{scaleControl,children:[(0,n.jsxs)(ad,{value:"grid",children:[(0,n.jsx)(em.A,{size:15}),"Шахматка"]}),(0,n.jsxs)(ad,{value:"table",children:[(0,n.jsx)(eh.A,{size:15}),"Список"]})]}),(0,n.jsxs)(ac,{value:"grid",className:"unit-card-grid-panel",children:[[...new Set(e1("unit").filter(a=>a.data.block===e.id).map(e=>spatialFloor(e)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(a=>{let t="Виллы"===e.data.type?"div":"details";const units=e1("unit").filter(unit=>unit.data.block===e.id&&spatialFloor(unit)===a);if(numberedGrid)units.sort((left,right)=>String(left.data.name).localeCompare(String(right.data.name),"ru",{numeric:true}));return(0,n.jsxs)(t,{className:"floor",children:["Виллы"!==e.data.type&&(0,n.jsxs)("summary",{children:[(0,n.jsx)(ep.A,{size:20}),(0,n.jsx)("h3",{children:a?`${/^\d+[–-]\d+$/.test(a)?"Этажи":"Этаж"} ${a}`:"Юниты без привязки к этажу"})]}),(0,n.jsx)("div",{className:"unit-scroll",children:(0,n.jsxs)("div",{className:numberedGrid?"unit-grid numbered-unit-grid":"unit-grid",style:numberedGrid?undefined:{gridTemplateColumns:`repeat(${spatialColumns(units)}, var(--project-scaled-card-width,var(--unit-card-width)))`},children:[!numberedGrid&&"Коридор (7 колонок)"===e.data.layout&&!e1("unit").some(u=>u.data.block===e.id&&spatialUnitLayout[u.id])&&(0,n.jsxs)("div",{className:"floor-corridor",style:{gridColumn:"1 / 7",gridRow:2},children:[(0,n.jsx)("span",{children:"Лифт / лестница"}),(0,n.jsx)("span",{children:"Коридор"})]}),units.map(e=>{
+]}),(0,n.jsxs)(eK,{children:[(0,n.jsx)(F,{variant:"ghost",onClick:async()=>{await (0,H.wx)().auth.signOut(),window.location.assign((0,H.X4)("/login/"))},children:"Выйти"}),(0,n.jsxs)("div",{className:"sidebar-note",children:["Отдельная база 2.0",(0,n.jsx)("small",{children:"Текущий каталог сохранён"}),(0,n.jsxs)("a",{href:"http://127.0.0.1:5173/",target:"_blank",rel:"noreferrer",children:["Открыть версию 1 ",(0,n.jsx)(en.A,{size:14})]})]}),(0,n.jsxs)("div",{className:"profile",children:[(0,n.jsx)("span",{children:"В"}),(0,n.jsxs)("div",{children:[G,(0,n.jsx)("small",{children:"Локальное рабочее пространство"})]})]})]})]}),(0,n.jsxs)(eR,{children:[(0,n.jsxs)("header",{className:"topbar",children:[(0,n.jsxs)("div",{children:[(0,n.jsx)(eP,{}),(0,n.jsx)("span",{children:"Рабочее пространство"}),(0,n.jsx)(ep.A,{size:14}),(0,n.jsx)("strong",{children:aR.find(e=>e[0]===A)?.[1]})]}),(0,n.jsx)(F,{variant:"ghost",size:"icon","aria-label":"Обновить данные",onClick:()=>void eX(),children:(0,n.jsx)(ex.A,{size:17})})]}),(0,n.jsxs)("main",{className:A==="stage-tracker"?"workspace st-workspace":A==="stage-payments"?"workspace workspace-payment-plan":A==="unit-search"?"workspace workspace-client-search":A==="overview"?"workspace overview-workspace":"workspace",children:[(0,n.jsxs)("div",{className:A==="overview"?"page-heading overview-heading":"page-heading",children:[(0,n.jsxs)("div",{children:[(0,n.jsxs)("p",{className:"eyebrow",children:["ПОРТФЕЛЬ / ",String(aR.findIndex(e=>e[0]===A)+1).padStart(2,"0")]}),(0,n.jsx)("h1",{children:aR.find(e=>e[0]===A)?.[1]}),(0,n.jsx)("p",{children:aK[A]})]}),et&&(0,n.jsxs)(F,{disabled:M||!!R,onClick:()=>eH(et),children:[(0,n.jsx)(eu.A,{}),"Добавить: ",x[et].toLowerCase()]})]}),R&&z.length===0?(0,n.jsxs)("div",{className:"notice error",role:"alert",children:[R,J?(0,n.jsx)("a",{className:"button-link",href:(0,H.X4)("/login/"),target:"_top",children:"Войти в систему"}):(0,n.jsx)(F,{variant:"outline",onClick:()=>void eX(),children:"Повторить"})]}):M&&z.length===0?(0,n.jsxs)("div",{className:"loading",children:[(0,n.jsx)(ej.A,{className:"animate-spin"}),"Подключаемся к рабочей базе… При временном сбое программа автоматически повторит запрос."]}):(0,n.jsxs)(n.Fragment,{children:[R&&(0,n.jsxs)("div",{className:"notice error",role:"alert",children:["Нет свежего подключения к базе. Показаны ранее загруженные данные; сохранение временно недоступно. ",R,(0,n.jsx)(F,{variant:"outline",disabled:M,onClick:()=>void eX(),children:M?"Подключаемся…":"Обновить подключение"})]}),"unit-search"===A&&renderClientUnitSearch(),"overview"===A&&(0,n.jsxs)(n.Fragment,{children:[n.jsxs("div",{className:"overview-highlights",children:[n.jsx(OverviewMonthlyReceipts,{rows:z}),n.jsx(OverviewAnnualPayments,{rows:z})]}),n.jsx(SourceFinanceSummary,{rows:z}),n.jsxs("div",{className:"overview-inventory-grid",children:[n.jsx(OverviewInventory,{units:e1("unit"),projects:e1("project"),blocks:e1("block"),clients:e1("client")}),n.jsx(OverviewProjectInventory,{units:e1("unit"),projects:e1("project"),blocks:e1("block")})]}),!hasSourceFinanceSummary(z)&&(0,n.jsxs)("div",{className:"metrics",children:[(0,n.jsx)(aq,{label:"Ожидаемые поступления",value:g(ao(am)),note:"USD \xb7 действующие сделки"}),(0,n.jsx)(aq,{label:"Получено",value:g(e1("receipt").filter(e=>{let a;return a=z.find(a=>"payment"===a.kind&&a.id===e.data.payment),av(z.find(e=>"deal"===e.kind&&e.id===a?.data.deal))&&"Подтверждено"===e.data.status&&(!e.data.method||"Деньги"===e.data.method||"Зачёт"===e.data.method&&budgetResaleReceipt(e))}).reduce((e,a)=>e+budgetAmount(a),0)),note:"USD \xb7 оплаты продаж компании"})]}),aM()]}),"projects"===A&&(0,n.jsxs)(n.Fragment,{children:[n.jsx(PortfolioInventorySummary,{rows:z,units:e1("unit"),projects:e1("project"),blocks:e1("block")}),e1("project").length?orderedPortfolioProjects(e1("project"),e1("block")).filter(e=>!es||projectClientSearchText(e,z).includes(es.toLowerCase())).map(e=>{let t;const numberedGrid=e.id==="ebdb6b9e-218b-4da6-9479-eb009051a456",projectUnits=e1("unit").filter(u=>eQ(u)===e.id),inventory=inventoryCounts(projectUnits.length,[e]);return"Исторический"===e.data.recordType?(0,n.jsx)(aP,{project:e,rows:z,query:es,onSelect:e=>"project"===e.kind?a(e.id):eN(e),onAdd:()=>eH("historicalUnit",void 0,{project:e.id}),onReviewSaved:applyManualReviewRecord},e.id):(0,n.jsxs)("section",{className:"panel project-panel",children:[(0,n.jsxs)("div",{className:"panel-heading",children:[(0,n.jsxs)("div",{className:"project-title",children:[(0,n.jsx)("button",{className:"project-toggle","aria-label":(p.has(e.id)?"Свернуть ":"Развернуть ")+e.data.name,"aria-expanded":p.has(e.id),"aria-controls":"project-content-"+e.id,onClick:()=>v(a=>{let t=new Set(a);return t.has(e.id)?t.delete(e.id):t.add(e.id),t}),children:(0,n.jsx)(ep.A,{size:22})}),(0,n.jsx)("span",{className:"project-icon",children:(0,n.jsx)(Q.A,{})}),(0,n.jsxs)("div",{children:[(0,n.jsxs)("div",{className:"project-name-status",children:[(0,n.jsx)("button",{onClick:()=>a(e.id),children:(0,n.jsx)("h2",{children:portfolioProjectDisplayName(e)})}),n.jsx(ConstructionStageTrigger,{project:e,rows:z})]}),(0,n.jsxs)("p",{children:[projectLocationLink(e)," \xb7 ","Виллы без блоков"===e.data.structure?"Комплекс вилл":russianCount(e1("block").filter(a=>a.data.project===e.id).length,"блок","блока","блоков")," \xb7 ",russianCount(inventory.total,"юнит","юнита","юнитов"),inventory.note?" с учётом плана":""]}),inventory.note&&n.jsx("p",{className:"project-catalog-summary",children:inventory.note}),(0,n.jsx)("p",{className:"project-completion-caption",children:projectCompletionCaption(e,e1("block"))}),e.data.catalogSummary&&n.jsx("p",{className:"project-catalog-summary",children:e.data.catalogSummary}),n.jsx(RecordManualReviewButton,{project:e,rows:z,onSaved:applyManualReviewRecord})]})]}),(0,n.jsxs)("div",{className:"toolbar-actions",children:[(0,n.jsxs)(F,{variant:"outline",onClick:()=>a(e.id),children:[(0,n.jsx)(ea.A,{}),"О проекте и документы"]})]})]}),n.jsx(ProjectFinancePilot,{project:e,units:projectUnits,rows:z,onSelect:eN}),n.jsx(WholeHotelProjectAgreements,{project:e,rows:z}),(0,n.jsxs)("div",{className:"project-aligned-content project-card-scale-scope",id:"project-content-"+e.id,hidden:!p.has(e.id),style:{"--project-unit-card-scale":unitCardScale/100},children:[n.jsx(ProjectUnitStatusSummary,{project:e,units:projectUnits,rows:z}),e.id==="72dece04-8cba-44e5-8cb2-c88a7cc15354"&&n.jsx(MelastiExcludedInventory,{project:e,rows:z,refresh:eX,unavailable:M||!!R}),renderProjectSiteplan(e,e1("unit").filter(u=>eQ(u)===e.id),eN,az,aT,u=>n.jsxs("button",{className:"unit-tile "+az(unitDisplayStatus(u)),onClick:()=>eN(u),children:[n.jsx("strong",{children:/^Вилла\s/i.test(u.data.name)?u.data.name:"Вилла "+u.data.name}),n.jsxs("span",{children:[livingAreaDisplay(u),Number(u.data.bedrooms)>0?` · ${u.data.bedrooms} сп.`:""]}),n.jsx("span",{className:"badge unit-status "+az(unitDisplayStatus(u)),children:aT(unitDisplayStatus(u))}),a_(u),n.jsxs("span",{className:"unit-sale-price",style:{borderTop:"none",paddingTop:0,marginTop:8},children:[n.jsx("span",{children:u.data.sourceClientStatus==="Перенос в процессе"?"Планируемый перенос":"Клиент по источнику"}),n.jsx("small",{className:"source-client",style:{margin:0},children:u.data.clientNameSource||"—"})]})]},u.id),()=>aA(e1("unit").filter(u=>eQ(u)===e.id),"unit"),n.jsxs(n.Fragment,{children:["Виллы без блоков"===e.data.structure&&(t=e1("unit").filter(a=>!a.data.block&&a.data.project===e.id).sort((a,b)=>spatialY(a)-spatialY(b)||spatialX(a)-spatialX(b)),(0,n.jsx)("div",{className:"block-body",children:(0,n.jsxs)(ai,{defaultValue:"grid",className:"unit-card-view-tabs",children:[n.jsxs(UnitCardViewHeader,{scaleControl,children:[(0,n.jsxs)(ad,{value:"grid",children:[(0,n.jsx)(em.A,{size:15}),"Шахматка"]}),(0,n.jsxs)(ad,{value:"list",children:[(0,n.jsx)(eh.A,{size:15}),"Список вилл"]})]}),(0,n.jsxs)(ac,{value:"grid",className:"unit-card-grid-panel",children:[(0,n.jsx)("div",{className:"unit-scroll",children:(0,n.jsx)("div",{className:"unit-grid",style:{gridTemplateColumns:`repeat(${spatialColumns(t)}, var(--project-scaled-card-width,var(--unit-card-width)))`},children:t.map(e=>(0,n.jsxs)("button",{className:"unit-tile "+az(unitDisplayStatus(e)),style:{gridColumn:spatialX(e),gridRow:spatialY(e)},onClick:()=>eN(e),children:[(0,n.jsx)("strong",{children:unitCardHeading(e)}),(0,n.jsxs)("span",{children:[livingAreaDisplay(e),Number(e.data.bedrooms)>0?` \xb7 ${e.data.bedrooms} сп.`:""]}),(0,n.jsx)("span",{className:"badge unit-status "+az(unitDisplayStatus(e)),children:aT(unitDisplayStatus(e))}),a_(e),(0,n.jsxs)("span",{className:"unit-sale-price",style:{borderTop:"none",paddingTop:0,marginTop:8},children:[(0,n.jsx)("span",{children:e.data.sourceClientStatus==="Перенос в процессе"?"Планируемый перенос":"Клиент по источнику"}),(0,n.jsx)("small",{className:"source-client",style:{margin:0},children:e.data.clientNameSource||"—"})]})]},e.id))})}),!t.length&&(0,n.jsx)("p",{className:"muted-note",children:"Добавьте первую виллу комплекса."})]}),(0,n.jsx)(ac,{value:"list",children:aA(t,"unit")})]})})),ae(e.id).map(e=>(0,n.jsxs)("details",{className:"block",children:[(0,n.jsxs)("summary",{children:[(0,n.jsx)(ep.A,{size:18}),(0,n.jsx)("strong",{children:e.data.name}),(0,n.jsx)("span",{children:e.data.type}),(0,n.jsxs)("span",{className:"badge",children:[russianCount(e1("unit").filter(a=>a.data.block===e.id).length,"юнит","юнита","юнитов")]})]}),(0,n.jsxs)("div",{className:"block-body",children:[(0,n.jsxs)("div",{className:"toolbar",children:[(0,n.jsxs)(F,{variant:"ghost",onClick:()=>eH("block",e),children:[(0,n.jsx)(D.A,{}),"Изменить блок"]}),(0,n.jsxs)(F,{variant:"outline",onClick:()=>eH("unit",void 0,{block:e.id,type:"Виллы"===e.data.type?"Вилла":"Апартаменты",positionX:e1("unit").filter(a=>a.data.block===e.id).length+1}),children:[(0,n.jsx)(eu.A,{}),"Юнит"]})]}),(0,n.jsxs)(ai,{defaultValue:"grid",className:"unit-card-view-tabs",children:[n.jsxs(UnitCardViewHeader,{scaleControl,children:[(0,n.jsxs)(ad,{value:"grid",children:[(0,n.jsx)(em.A,{size:15}),"Шахматка"]}),(0,n.jsxs)(ad,{value:"table",children:[(0,n.jsx)(eh.A,{size:15}),"Список"]})]}),(0,n.jsxs)(ac,{value:"grid",className:"unit-card-grid-panel",children:[[...new Set(e1("unit").filter(a=>a.data.block===e.id).map(e=>spatialFloor(e)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).map(a=>{let t="Виллы"===e.data.type?"div":"details";const units=e1("unit").filter(unit=>unit.data.block===e.id&&spatialFloor(unit)===a);if(numberedGrid)units.sort((left,right)=>String(left.data.name).localeCompare(String(right.data.name),"ru",{numeric:true}));return(0,n.jsxs)(t,{className:"floor",children:["Виллы"!==e.data.type&&(0,n.jsxs)("summary",{children:[(0,n.jsx)(ep.A,{size:20}),(0,n.jsx)("h3",{children:a?`${/^\d+[–-]\d+$/.test(a)?"Этажи":"Этаж"} ${a}`:"Юниты без привязки к этажу"})]}),(0,n.jsx)("div",{className:"unit-scroll",children:(0,n.jsxs)("div",{className:numberedGrid?"unit-grid numbered-unit-grid":"unit-grid",style:numberedGrid?undefined:{gridTemplateColumns:`repeat(${spatialColumns(units)}, var(--project-scaled-card-width,var(--unit-card-width)))`},children:[!numberedGrid&&"Коридор (7 колонок)"===e.data.layout&&!e1("unit").some(u=>u.data.block===e.id&&spatialUnitLayout[u.id])&&(0,n.jsxs)("div",{className:"floor-corridor",style:{gridColumn:"1 / 7",gridRow:2},children:[(0,n.jsx)("span",{children:"Лифт / лестница"}),(0,n.jsx)("span",{children:"Коридор"})]}),units.map(e=>{
  const agreement=wholeHotelUnitAgreement(z,e),deal=e1("deal").find(row=>row.data.unit===e.id&&row.data.status==="Действует");
  return renderUnitTile(e,{
   style:numberedGrid?undefined:{gridColumn:spatialX(e),gridRow:spatialY(e)},
