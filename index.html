@@ -573,7 +573,7 @@ button.sidebar-search[data-slot="sidebar-menu-button"][data-active="true"]{backg
  grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:0;
  margin:0;background:#f2f6fb;border-radius:12px
 }
-.cs-total>div{padding:15px clamp(13px,2cqi,23px);box-shadow:inset 0 -1px #dde6f0,inset -1px 0 #dde6f0}
+.cs-total>div{padding:14px clamp(12px,1.5cqi,18px);box-shadow:inset 0 -1px #dde6f0,inset -1px 0 #dde6f0}
 .cs-total dt{font-size:14px;font-weight:550}
 .cs-total dd{font-size:clamp(21px,2.9cqi,32px);line-height:1.2;letter-spacing:-.025em;color:#182f4c}
 .client-search-summary{display:grid;gap:18px;min-width:0;padding:var(--client-inset);border-top:1px solid var(--client-line);font-size:15px;line-height:1.5}
@@ -632,6 +632,9 @@ button.sidebar-search[data-slot="sidebar-menu-button"][data-active="true"]{backg
 .cs-overdue-details>summary small{font-size:14px;font-weight:500;color:#884810;letter-spacing:0}
 .cs-overdue-chevron{width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 3px 0;flex:none}
 .cs-overdue-details[open] .cs-overdue-chevron{transform:rotate(225deg);margin-bottom:0}
+.cs-total .cs-overdue-details>summary{position:relative;display:block}
+.cs-total .cs-overdue-details>summary small{padding-inline-end:18px}
+.cs-total .cs-overdue-chevron{position:absolute;inset-inline-end:1px;bottom:4px}
 .cs-metrics>div:has(.cs-overdue-details[open]){grid-column:1/-1}
 .cs-overdue-details ul{list-style:none;margin:10px 0 0;padding:0}
 .cs-overdue-details li{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-top:1px solid #d9e3ee;padding:9px 0;font-size:14px;color:#263c56;letter-spacing:0}
