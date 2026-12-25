@@ -274,12 +274,15 @@ function financierHasOverdue(row,day){
  return age>30;
 }
 
-function financierRowsFor(ledger,unit,deal,clientId){
+function financierRowsFor(ledger,unit,deal,clientId,unlinkedOnly=false){
  const entry=ledger?.units.get(unit?.id);
  if(!entry)return null;
  if(!deal&&!clientId)return entry;
  const person=clientId||deal?.data.client;
- const matches=item=>item.dealId&&deal?item.dealId===deal.id:person&&item.clientId===person;
+ const matches=item=>{
+  if(unlinkedOnly&&item.dealId)return false;
+  return item.dealId&&deal?item.dealId===deal.id:person&&item.clientId===person;
+ };
  const cash=entry.cash.filter(matches),plan=entry.plan.filter(matches);
  return cash.length||plan.length?{cash,plan}:null;
 }
@@ -1976,12 +1979,18 @@ function clientNameSearchKey(value){
   .replace(/([a-z])\1+/g,"$1")
   .replace(/\b[ao]leksand(?:e)?r\b/g,"aleksandr")
   .replace(/\bandrei?\b/g,"andri").replace(/\bev[gh]eni?\b/g,"evgeni")
-  .replace(/\bfed[io]r\b/g,"fedor");
+  .replace(/\b(?:sergei|sergi|serhi)\b/g,"sergei")
+  .replace(/\bfed[io]r\b/g,"fedor").replace(/\b[gh]aidai\b/g,"haidai");
 }
 
 function clientSearchMatches(text,nameKey,tokens){
  return tokens.length>0&&tokens.every(token=>text.includes(token)||
   (nameKey&&/^[a-z]{3,}$/.test(token)&&nameKey.includes(clientNameSearchKey(token))));
+}
+
+function clientSearchExactName(value){
+ const words=clientSearchText(value).match(/[a-z]+/g)||[];
+ return words.length>=2?words.sort().join(" "):"";
 }
 
 function ClientSearchPayments({model,finance,ledger,schedule=[]}){
@@ -2128,7 +2137,14 @@ function clientSearchLatePayments(finance,today,model,entry){
 }
 
 function clientSearchFinance(model,finance,today,entry,pendingNote=""){
- if(!model)return null;
+ if(!model){
+  if(!finance)return null;
+  const cash=finance.cash.length?sourceOverdueTotal(finance.cash):null;
+  return {cash,credits:null,financierCash:cash,paid:cash,
+   remaining:finance.plan.length?sourceOverdueTotal(finance.plan):null,
+   overdue:sourceOverdueTotal(financierMetricRows(finance,"overdue",today)),
+   latePayments:clientSearchLatePayments(finance,today,null,entry),verifiedPlan:finance.plan.length>0};
+ }
  if(!finance&&pendingNote)return {
   cash:null,credits:null,financierCash:null,paid:null,remaining:null,overdue:null,latePayments:[],verifiedPlan:false,pendingNote
  };
@@ -2301,13 +2317,24 @@ function ClientSearchReviewedAddenda({documents}){
  ]});
 }
 
-function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpen,reviewedDocuments}){
+function clientSearchReinvestment(entry,routes){
+ if(!entry.sourceClient||unitDisplayStatus(entry.unit)!=="Резерв под перевложение"||!Array.isArray(routes))return null;
+ const name=clientSearchExactName(entry.catalogName);
+ if(!name)return null;
+ const project=value=>clientSearchText(value).replace(/[()]/g,"").trim().replace(/\s+/g," ");
+ const unit=value=>clientSearchNormalize(value).trim().replace(/^(?:villa|apartament)\s*(?:№\s*)?/,"");
+ const destinations=routes.filter(route=>route.state==="pending"&&[route.client,route.clientKey].some(value=>clientSearchExactName(value)===name)&&
+  project(route.toProject)===project(entry.catalogProject)&&unit(route.toUnit)===unit(entry.unit.data.name));
+ return destinations.length===1?destinations[0]:null;
+}
+
+function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,reinvestment,onOpen,reviewedDocuments}){
  const deal=entry.deal;
  const metrics=figures&&!figures.pendingNote?[
   ["Получено",figures.cash,"cs-paid"],["Осталось оплатить",figures.remaining],
   ...(figures.overdue>0?[["Просрочка по платежам",figures.overdue,"cs-late",figures.latePayments]]:[]),
   ...(figures.credits>0?[["Зачтено в оплату",figures.credits],["Оплачено с зачётами",figures.paid]]:[])
- ]:[];
+ ].filter(([,value])=>Number.isFinite(value)):[];
  const difference=figures?.verifiedPlan&&Number.isFinite(model?.totals.remaining)&&Math.abs(model.totals.remaining-figures.remaining)>=0.01;
  const hasLedger=finance?.cash?.length>0||finance?.plan?.length>0;
  const atHandover=finance?finance.plan.filter(row=>row.handoverAgreement):
@@ -2315,20 +2342,27 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
  const deadline=terms?.deadline||deal?.data.constructionDeadline;
  return n.jsxs("section",{className:"client-search-unit",id:"search-unit-"+entry.key,tabIndex:-1,children:[
   n.jsxs("header",{className:"cs-unit-heading",children:[
-   n.jsxs("div",{children:[n.jsx("h4",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel})]}),
+   n.jsxs("div",{children:[n.jsx("h4",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel}),
+    entry.sourceClient&&n.jsx("small",{children:aT(unitDisplayStatus(entry.unit))+" · по шахматке продаж"})]}),
    n.jsxs("div",{className:"cs-links",children:[clientSearchDealLink(deal,reviewedDocuments),n.jsx("button",{type:"button",className:"cs-link",onClick:()=>onOpen(entry.unit,deal),children:"Карточка юнита →"})]})
   ]}),
-  model?n.jsxs(n.Fragment,{children:[
+  entry.sourceClient&&n.jsx("p",{className:"cs-unit-deadline",children:"Действующий договор по этому юниту пока не привязан к клиенту."}),
+  reinvestment?.fromProject&&n.jsxs("p",{className:"cs-note cs-unit-deadline",children:[
+   "Перевложение из ",[reinvestment.fromProject,reinvestment.fromUnit].filter(Boolean).join(" · "),
+   reinvestment.status&&" · "+reinvestment.status
+  ]}),
+  !model&&deal&&n.jsx("p",{className:"cs-unit-deadline",children:"Статус сделки · "+deal.data.status}),
+  model||hasLedger?n.jsxs(n.Fragment,{children:[
    metrics.length>0&&n.jsx(ClientSearchMetrics,{items:metrics}),
    atHandover.length>0&&n.jsx("p",{className:"cs-credit-note",children:handoverAgreementLabel(atHandover[0].handoverAgreement)+" · "+csMoney(sourceOverdueTotal(atHandover))+" · устная договорённость"}),
    finance&&n.jsx(FinancierVerification,{ledger,label:"Оплаты и план сверены"}),
-   figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по текущему плану."}),
-   figures.pendingNote?n.jsx("p",{className:"cs-difference",children:figures.pendingNote}):!figures.verifiedPlan&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
+   difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по текущему плану."}),
+   figures.pendingNote?n.jsx("p",{className:"cs-difference",children:figures.pendingNote}):!finance&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
    deadline&&n.jsx("small",{className:"cs-unit-deadline",children:"Срок строительства · "+constructionDateText(deadline)}),
    n.jsx(ClientSearchReviewedAddenda,{documents:reviewedDocuments}),
-   (model.payments.length>0||hasLedger)&&n.jsx(ClientSearchPayments,{model,finance,ledger}),
-   !model.payments.length&&!hasLedger&&n.jsx("p",{children:"График и история поступлений пока отсутствуют."})
-  ]}):n.jsx("p",{children:entry.agreement?"Оплаты и остаток указаны в общей сводке по договору.":deal?"Статус сделки · "+deal.data.status:"Действующая сделка пока не указана."})
+   (model?.payments.length>0||hasLedger)&&n.jsx(ClientSearchPayments,{model,finance,ledger}),
+   !model?.payments.length&&!hasLedger&&n.jsx("p",{children:"График и история поступлений пока отсутствуют."})
+  ]}):n.jsx("p",{children:entry.agreement?"Оплаты и остаток указаны в общей сводке по договору.":"Подтверждённого графика и поступлений по этому клиенту пока нет."})
  ]});
 }
 
@@ -2342,12 +2376,12 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  const terms=source?.constructionCompensation?.schemaVersion===1?source.constructionCompensation.byDeal:null;
  const reviewedDocs=source?.verifiedDealDocuments?.schemaVersion===1?source.verifiedDealDocuments.byDeal:null;
  const expenses=expenseSource?.byClient?.[first.clientId];
- const items=C.useMemo(()=>first.clientId&&visible?entries.map(entry=>{
+ const items=C.useMemo(()=>first.profileKey&&visible?entries.map(entry=>{
   const model=clientSearchUnitModel(rows,entry,sourceDates,today);
-  const finance=financierRowsFor(ledger,entry.unit,entry.deal,entry.clientId);
+  const finance=entry.agreement||!entry.clientId?null:financierRowsFor(ledger,entry.unit,entry.deal,entry.clientId,entry.sourceClient);
   const pendingNote=paymentVerificationNote(reviewedDocs?.[entry.deal?.id]);
   return {entry,model,finance,figures:clientSearchFinance(model,finance,today,entry,pendingNote)};
- }):[],[entries,visible,first.clientId,ledger,rows,sourceDates,today,reviewedDocs]);
+ }):[],[entries,visible,first.profileKey,ledger,rows,sourceDates,today,reviewedDocs]);
  const current=items.filter(({entry,model})=>entry.unit&&(model||entry.agreement||!entry.deal||["Действует","Завершена"].includes(entry.deal.data.status)));
  const past=items.filter(item=>item.entry.unit&&!current.includes(item));
  const constructionClaims=entries.flatMap(entry=>{
@@ -2389,25 +2423,25 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
   ...(overdue>0?[["Просрочка по платежам",overdue,"cs-late",latePayments]]:[]),
   ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[])
  ];
- const hasTotals=paid!==null||remaining!==null;
+ const hasTotals=totalItems.some(([,value])=>Number.isFinite(value));
  const unitSummary=({entry,model,finance,figures})=>n.jsx(ClientSearchUnitSummary,{
   entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id],reviewedDocs?.[entry.deal?.id]),
-  reviewedDocuments:reviewedDocs?.[entry.deal?.id],onOpen
+  reviewedDocuments:reviewedDocs?.[entry.deal?.id],reinvestment:clientSearchReinvestment(entry,source?.reinvestmentRegister?.entries),onOpen
  },entry.key);
  const tiles=tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results","aria-label":"Найденные юниты",children:tileMatches.map(match=>
    n.jsx("li",{children:renderTile(match.unit,{
-    context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!clientSearchMatches(match.primaryText,clientNameSearchKey(match.clientName),tokens)?match.coBuyers:match.clientName,
+    context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:match.sourceClient?"Клиент по шахматке":"Клиент",personName:match.coBuyers&&!clientSearchMatches(match.primaryText,clientNameSearchKey(match.clientName),tokens)?match.coBuyers:match.clientName,
     onOpen:()=>onOpen(match.unit,match.deal)
    })},match.key))});
- if(!first.clientId)return tiles;
- const headingId="search-client-"+first.clientId;
+ if(!first.profileKey)return tiles;
+ const headingId="search-client-"+first.profileKey;
  const summaryId=headingId+"-summary";
  return n.jsxs("section",{className:"client-search-group has-client","aria-labelledby":headingId,children:[
   n.jsxs("div",{className:"cs-client-overview",children:[
    n.jsxs("header",{className:"cs-client-heading",children:[
     n.jsx("span",{className:"cs-client-caption",children:"Сводка по клиенту"}),
     n.jsx("h3",{id:headingId,children:first.clientName}),
-    n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")}),
+    n.jsx("small",{children:russianCount(new Set(entries.flatMap(entry=>entry.unit?[entry.unit.id]:[])).size,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")}),
     !single&&n.jsx("button",{type:"button",className:"cs-link cs-client-toggle","aria-expanded":visible,"aria-controls":summaryId,
      onClick:()=>setExpanded(!expanded),children:visible?"Свернуть сводку":"Показать сводку"})
    ]}),
@@ -2422,7 +2456,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    current.length>1&&n.jsx("nav",{className:"cs-unit-jumps","aria-label":"Перейти к юниту в сводке",children:current.map(({entry})=>n.jsx("button",{className:"cs-jump",type:"button",title:entry.projectLabel,onClick:()=>document.getElementById("search-unit-"+entry.key)?.focus(),children:entry.unitLabel},entry.key))}),
    current.map(unitSummary),
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows,searchPreview:true})]},agreement.id)),
-   past.length>0&&n.jsxs("details",{className:"cs-history",children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]}),
+   past.length>0&&n.jsxs("details",{className:"cs-history",open:current.length===0,children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]}),
    n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
    n.jsx(ClientSearchPenaltyTerms,{items:current,terms,documents:reviewedDocs,
     gaps:source?.contractReviewGaps?.schemaVersion===1?source.contractReviewGaps.byDeal:null}),
@@ -2491,15 +2525,38 @@ function ClientSearchPenalty({deal,model,verified}){
  return n.jsx("div",{className:"client-search-terms",children:lines});
 }
 
-function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
- const results=C.useRef(null);
- const normalize=value=>clientSearchText(value).replace(/\b([a-z])[\s-]+(\d{2,4})\b/g,"$1$2");
- const today=usePortfolioBaliDate();
- const sourceDates=C.useMemo(()=>clientSearchSourceDates(rows),[rows]);
- const entries=C.useMemo(()=>{
+function clientSearchNormalize(value){
+ return clientSearchText(value).replace(/\b([a-z])[\s-]+(\d{2,4})\b/g,"$1$2");
+}
+
+function clientSearchPartyNames(client){
+ const {name,fullName,firstName,lastName}=client.data;
+ return [name,fullName,[firstName,lastName].filter(Boolean).join(" ")].map(value=>String(value||"").trim()).filter(Boolean);
+}
+
+function clientSearchCatalogName(unit){
+ const status=unitDisplayStatus(unit);
+ if(!["Продан","Перепродажа","Бронь","Предварительная бронь","Резерв под перевложение","Резерв"].includes(status))return "";
+ const value=String(unit.data.clientNameSource||"").trim();
+ return /\p{L}{2}/u.test(value)&&!/^(?:не указан[оаы]?|нет данных|покупатель|клиент|unknown|not specified|n\/a|tbd)$/i.test(value)?value:"";
+}
+
+function clientSearchEntries(rows){
+  const normalize=clientSearchNormalize;
   const byId=new Map(rows.map(record=>[record.id,record]));
+  const clients=rows.filter(record=>record.kind==="client");
+  const clientsByName=new Map();
+  for(const client of clients){
+   for(const name of clientSearchPartyNames(client)){
+    const key=clientSearchExactName(name);
+    if(!key)continue;
+    if(!clientsByName.has(key))clientsByName.set(key,client);
+    else if(clientsByName.get(key)?.id!==client.id)clientsByName.set(key,null);
+   }
+  }
   const rank=status=>["Действует","Завершена"].includes(status)?0:status==="Черновик"?2:1;
   const result=new Map();
+  const currentByUnit=new Map();
   const deals=rows.filter(record=>record.kind==="deal").sort((left,right)=>
    rank(left.data.status)-rank(right.data.status)||
    String(right.data.signatureDate||"").localeCompare(String(left.data.signatureDate||"")));
@@ -2510,17 +2567,26 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    if(project?.kind!=="project")return;
    const key=client.id+"-"+unit.id;
    if(result.has(key))return;
-   const {name,fullName,firstName,lastName}=client.data;
-   const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
+   const names=clientSearchPartyNames(client);
+   const clientName=names[0];
    if(!clientName)return;
    const unitLabel=projectFinanceUnitLabel(unit);
    const projectLabel=[portfolioProjectDisplayName(project),block?.data.name].filter(Boolean).join(" · ");
-   const nameText=normalize([clientName,fullName,firstName,lastName,coBuyers].filter(Boolean).join(" "));
-   const primaryText=normalize([clientName,fullName,firstName,lastName,projectLabel,unitLabel].filter(Boolean).join(" "));
-   result.set(key,{key,clientId:client.id,agreement,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,nameText,nameKey:clientNameSearchKey(nameText),manager:deal?.data.accountManager||client.data.manager,
+   const nameText=normalize([...names,coBuyers].join(" "));
+   const primaryText=normalize([...names,projectLabel,unitLabel].join(" "));
+   result.set(key,{key,clientId:client.id,profileKey:client.id,agreement,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,nameText,nameKey:clientNameSearchKey(nameText),manager:deal?.data.accountManager||client.data.manager,
     text:[primaryText,normalize(coBuyers)].join(" ")});
+   if(agreement||rank(deal?.data.status)===0){
+    if(!currentByUnit.has(unit.id))currentByUnit.set(unit.id,new Set());
+    currentByUnit.get(unit.id).add(client.id);
+   }
   }
-  for(const deal of deals)add(byId.get(deal.data.client),byId.get(deal.data.unit),deal,String(deal.data.coBuyerNames||"").trim());
+  for(const deal of deals){
+   const unit=byId.get(deal.data.unit);
+   const coBuyer=byId.get(deal.data.coBuyer);
+   add(byId.get(deal.data.client),unit,deal,coBuyer?.kind==="client"?"":String(deal.data.coBuyerNames||"").trim());
+   if(coBuyer?.id!==deal.data.client)add(coBuyer,unit,deal);
+  }
   for(const agreement of wholeHotelAgreementRows(rows)){
    const client=byId.get(agreement.data.client);
    for(const allocation of agreement.data.allocations){
@@ -2528,45 +2594,66 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
     if(wholeHotelUnitAgreement(rows,unit)?.agreement.id===agreement.id)add(client,unit,null,"",agreement);
    }
   }
-  const presentClients=new Set([...result.values()].map(entry=>entry.clientId));
-  for(const client of rows){
-   if(client.kind!=="client"||presentClients.has(client.id))continue;
-   const {name,fullName,firstName,lastName,manager}=client.data;
-   const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
-   if(!clientName)continue;
-   const nameText=normalize([clientName,fullName,firstName,lastName].filter(Boolean).join(" "));
-   result.set(client.id,{key:client.id,clientId:client.id,clientName,manager,nameText,nameKey:clientNameSearchKey(nameText),primaryText:nameText,text:nameText,projectLabel:"",unitLabel:""});
-  }
   const linked=new Set([...result.values()].map(entry=>entry.unit?.id));
   for(const unit of rows){
-   if(unit.kind!=="unit"||linked.has(unit.id)||!unit.data.name||unit.data.catalogExcluded==="Да"||unit.data.inventoryStatus==="Не существует")continue;
+   if(unit.kind!=="unit"||!unit.data.name||unit.data.catalogExcluded==="Да"||unit.data.inventoryStatus==="Не существует")continue;
    const block=byId.get(unit.data.block),project=byId.get(unit.data.project||block?.data.project);
    if(project?.kind!=="project"||project.data.catalogExcluded==="Да"||project.data.recordType==="Исторический")continue;
    const projectLabel=[portfolioProjectDisplayName(project),block?.data.name].filter(Boolean).join(" · ");
    const unitLabel=projectFinanceUnitLabel(unit);
-   const prospectiveName=unitBookingClientName(unit);
-   const text=normalize([projectLabel,unitLabel,prospectiveName,prospectiveName&&unit.data.clientSourceText].filter(Boolean).join(" "));
-   result.set(unit.id,{key:unit.id,clientId:null,unit,projectLabel,unitLabel,clientName:prospectiveName,nameKey:clientNameSearchKey(prospectiveName),primaryText:text,text});
+   const catalogName=clientSearchCatalogName(unit);
+   const client=clientsByName.get(clientSearchExactName(catalogName));
+   const current=currentByUnit.get(unit.id);
+   const booking=["Бронь","Предварительная бронь","Резерв под перевложение"].includes(unitDisplayStatus(unit));
+   if(catalogName&&(!current||booking)&&!current?.has(client?.id)){
+    const names=client?clientSearchPartyNames(client):[catalogName];
+    const clientName=names[0];
+    const nameText=normalize([...names,catalogName].join(" "));
+    const primaryText=normalize([nameText,projectLabel,unitLabel].join(" "));
+    const key="catalog-"+unit.id;
+    result.set(key,{key,profileKey:client?.id||key,clientId:client?.id||null,unit,projectLabel,unitLabel,clientName,catalogName,catalogProject:portfolioProjectDisplayName(project),
+     nameText,nameKey:clientNameSearchKey(nameText),primaryText,text:primaryText,manager:client?.data.manager,sourceClient:true});
+   }else if(!linked.has(unit.id)){
+    const text=normalize([projectLabel,unitLabel].join(" "));
+    result.set(unit.id,{key:unit.id,profileKey:null,unit,projectLabel,unitLabel,clientName:"",primaryText:text,text});
+   }
+  }
+  const presentClients=new Set([...result.values()].map(entry=>entry.clientId));
+  for(const client of clients){
+   if(presentClients.has(client.id))continue;
+   const names=clientSearchPartyNames(client);
+   const clientName=names[0];
+   if(!clientName)continue;
+   const nameText=normalize(names.join(" "));
+   result.set(client.id,{key:client.id,profileKey:client.id,clientId:client.id,clientName,manager:client.data.manager,
+    nameText,nameKey:clientNameSearchKey(nameText),primaryText:nameText,text:nameText,projectLabel:"",unitLabel:""});
   }
   return [...result.values()].sort((left,right)=>
    left.clientName.localeCompare(right.clientName,"ru")||
    left.projectLabel.localeCompare(right.projectLabel,"ru")||
    left.unitLabel.localeCompare(right.unitLabel,"ru",{numeric:true}));
- },[rows]);
+}
+
+function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
+ const results=C.useRef(null);
+ const today=usePortfolioBaliDate();
+ const sourceDates=C.useMemo(()=>clientSearchSourceDates(rows),[rows]);
+ const entries=C.useMemo(()=>clientSearchEntries(rows),[rows]);
  const active=query.trim().length>=2;
- const tokens=normalize(query).trim().split(/[\s,;]+/).filter(Boolean);
+ const tokens=clientSearchNormalize(query).trim().split(/[\s,;]+/).filter(Boolean);
  const matches=active?entries.filter(entry=>clientSearchMatches(entry.text,entry.nameKey,tokens)):[];
  const groups=new Map();
  for(const entry of matches){
-  if(!groups.has(entry.clientId))groups.set(entry.clientId,{matches:[],entries:[]});
-  groups.get(entry.clientId).matches.push(entry);
+  if(!groups.has(entry.profileKey))groups.set(entry.profileKey,{matches:[],entries:[]});
+  groups.get(entry.profileKey).matches.push(entry);
  }
- for(const entry of entries)if(entry.clientId)groups.get(entry.clientId)?.entries.push(entry);
+ for(const entry of entries)if(entry.profileKey)groups.get(entry.profileKey)?.entries.push(entry);
  for(const group of groups.values()){
   if(group.matches.some(entry=>entry.nameText&&clientSearchMatches(entry.nameText,entry.nameKey,tokens))){
    const currentEntries=group.entries.filter(entry=>!entry.deal||["Действует","Завершена"].includes(entry.deal.data.status));
    if(currentEntries.length)group.matches=currentEntries;
   }
+  group.matches=[...new Map(group.matches.map(entry=>[entry.unit?.id||entry.key,entry])).values()];
  }
  const visibleCount=[...groups.values()].reduce((sum,group)=>sum+group.matches.filter(entry=>entry.unit).length,0);
  if(groups.has(null))groups.get(null).entries=groups.get(null).matches;
