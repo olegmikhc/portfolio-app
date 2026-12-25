@@ -2366,22 +2366,25 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
   ...(overdue>0?[["Просрочка по платежам",overdue,"cs-late",latePayments]]:[]),
   ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[])
  ];
+ const hasTotals=paid!==null||remaining!==null;
  const unitSummary=({entry,model,finance,figures})=>n.jsx(ClientSearchUnitSummary,{
   entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id],reviewedDocs?.[entry.deal?.id]),
   reviewedDocuments:reviewedDocs?.[entry.deal?.id],onOpen
  },entry.key);
  return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
-  first.clientId&&n.jsxs("header",{className:"cs-client-heading",children:[
-   n.jsxs("div",{children:[n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
-   !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
+  first.clientId&&n.jsxs("div",{className:"cs-client-intro",children:[
+   n.jsxs("header",{className:"cs-client-heading",children:[
+    n.jsxs("div",{children:[n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
+    !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
+   ]}),
+   visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"})
   ]}),
-  tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results",children:tileMatches.map(match=>
+  tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results","aria-label":"Найденные юниты",children:tileMatches.map(match=>
    n.jsx("li",{children:renderTile(match.unit,{
-    context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!tokens.every(token=>match.primaryText.includes(token))?match.coBuyers:match.clientName,
+    context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!clientSearchMatches(match.primaryText,clientNameSearchKey(match.clientName),tokens)?match.coBuyers:match.clientName,
     onOpen:()=>onOpen(match.unit,match.deal)
    })},match.key))}),
   first.clientId&&visible&&n.jsxs("aside",{className:"client-search-summary","aria-label":"Сводка по клиенту",children:[
-   (paid!==null||remaining!==null)&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплату зачтено · "+csMoney(credits)}),
    financierCash!==null&&unverifiedCash>0&&n.jsx("p",{className:"cs-credit-note",children:"По подтверждениям в карточках сделок требуется сверить дополнительно "+csMoney(unverifiedCash)+"."}),
    partial&&totals.some(item=>Number.isFinite(item.paid)||Number.isFinite(item.remaining))&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
