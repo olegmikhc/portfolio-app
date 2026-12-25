@@ -316,6 +316,26 @@ function FinancierLedgerTable({rows,metric,ledger}){
  ]})});
 }
 
+function FinancierCashAllocation({rows}){
+ const cards=[],agreements=[],unassigned=[];
+ for(const row of rows){
+  if(row.wholeHotelAgreementId)agreements.push(row);
+  else if(row.unitId)cards.push(row);
+  else unassigned.push(row);
+ }
+ const groups=[
+  ["По карточкам юнитов",cards],
+  ["По общим договорам",agreements],
+  ["Без привязки к юниту",unassigned]
+ ].filter(([,items])=>items.length);
+ if(!groups.length)return null;
+ return n.jsx("dl",{className:"project-cash-breakdown","aria-label":"Как поступления распределены по карточкам",
+  children:groups.map(([label,items])=>n.jsxs("div",{children:[
+   n.jsx("dt",{children:label}),n.jsx("dd",{children:csMoney(sourceOverdueTotal(items))})
+  ]},label))
+ });
+}
+
 const sourceFinanceDefaultUrl="https://docs.google.com/spreadsheets/d/1XSnB7VtrumKS61s52-DxRcJwsaYTYHPA1_j2LqE_5Bk/edit#gid=0";
 
 function InventoryVerification({rows,units,project}){
@@ -359,6 +379,7 @@ function FinancierProjectPanel({project,units,ledger,rows,onSelect}){
   n.jsxs("div",{className:"project-verification-row",children:[entry&&n.jsx(FinancierVerification,{ledger}),n.jsx(InventoryVerification,{rows,units,project})]}),
   showDetail&&n.jsxs("div",{id:detailId,className:"project-finance-detail",children:[
    n.jsxs("div",{className:"project-finance-detail-heading",children:[n.jsx("h3",{children:metrics.find(([metric])=>metric===selected.metric)[1]+" · "+(selected.label||title)}),n.jsx("button",{type:"button",className:"project-finance-close",onClick:()=>setSelected(null),children:"Скрыть ×"})]}),
+   selected.metric==="cash"&&n.jsx(FinancierCashAllocation,{rows:detail}),
    selected.metric==="overdue"&&n.jsx("p",{className:"project-finance-note",children:"Платежи, просроченные более чем на 30 дней по графику Финансиста. Сумма входит в остаток."}),
    n.jsx(FinancierLedgerTable,{rows:detail,metric:selected.metric,ledger}),
    n.jsx(ProjectFinanceUpdated,{date:ledger.asOfDate}),
@@ -1550,6 +1571,8 @@ function SourceFinanceCashReconciliation({data,ledger,activeTotal,sourceNames}){
   n.jsx("summary",{children:"Как сверены поступления"}),
   n.jsx("p",{children:"Клиентские оплаты через транзитные счета включены. Внутренние переводы и зачёты учитываются без повторного начисления поступлений."}),
   n.jsx("dl",{children:numbers.map(([name,value])=>n.jsxs("div",{children:[n.jsx("dt",{children:name}),n.jsx("dd",{children:csMoney(value)})]},name))}),
+  n.jsx("p",{children:"Поступления действующих проектов по способу привязки"}),
+  n.jsx(FinancierCashAllocation,{rows:ledger.cashRows.filter(row=>sourceNames.has(row.project))}),
   Number.isFinite(data.cashReceived)&&n.jsxs("p",{children:["Сводный итог Fact Payments с подтверждёнными корректировками · ",n.jsx("strong",{children:csMoney(data.cashReceived)})]}),
   Number.isFinite(data.clientRefunds)&&n.jsxs("p",{children:["Возвраты клиентам по Финансисту · ",csMoney(data.clientRefunds),". Поступления показаны до вычета возвратов."]})
  ]});
