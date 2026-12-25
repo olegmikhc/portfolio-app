@@ -275,6 +275,17 @@ function FinancierLedgerTable({rows,metric,ledger}){
 
 const sourceFinanceDefaultUrl="https://docs.google.com/spreadsheets/d/1XSnB7VtrumKS61s52-DxRcJwsaYTYHPA1_j2LqE_5Bk/edit#gid=0";
 
+function InventoryVerification({rows,units,project}){
+ const audit=sourceFinanceSummaryRecord(rows)?.data.inventoryMatchAudit;
+ if(audit?.schemaVersion!==1)return null;
+ const evidence=project?audit.byProject?.[project.id]:audit.catalogue;
+ if(evidence?.count!==units.length)return null;
+ const snapshot=[...units].sort((a,b)=>a.id.localeCompare(b.id)).map(unit=>[unit.id,unit.data.name||"",unit.data.block||"",unit.data.project||""]);
+ return manualReviewFingerprint(JSON.stringify(snapshot))===evidence.signature?n.jsx(PortfolioVerification,{
+  label:"Состав юнитов сверён с шахматкой",date:audit.asOfDate,href:audit.sourceUrl
+ }):null;
+}
+
 function FinancierProjectPanel({project,units,ledger,rows,onSelect}){
  const [selected,setSelected]=C.useState(null);
  const today=usePortfolioBaliDate();
@@ -3312,17 +3323,6 @@ function OverviewInventory({units,projects,blocks,clients}){
   ]})
  ]});
 }
-function InventoryVerification({rows,units,project}){
- const audit=sourceFinanceSummaryRecord(rows)?.data.inventoryMatchAudit;
- if(audit?.schemaVersion!==1)return null;
- const evidence=project?audit.byProject?.[project.id]:audit.catalogue;
- if(evidence?.count!==units.length)return null;
- const snapshot=[...units].sort((a,b)=>a.id.localeCompare(b.id)).map(unit=>[unit.id,unit.data.name||"",unit.data.block||"",unit.data.project||""]);
- return manualReviewFingerprint(JSON.stringify(snapshot))===evidence.signature?n.jsx(PortfolioVerification,{
-  label:"Состав юнитов сверён с шахматкой",date:audit.asOfDate,href:audit.sourceUrl
- }):null;
-}
-
 function PortfolioInventorySummary({rows,units,projects,blocks}){
  const {total,note}=inventoryCounts(units.length,projects);
  const {primary,resold,listed,resaleHistory}=portfolioUnitSales(rows,units);
