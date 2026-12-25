@@ -2397,7 +2397,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
   first.clientId&&n.jsxs("div",{className:"cs-client-intro",children:[
    n.jsxs("header",{className:"cs-client-heading",children:[
-    n.jsxs("div",{children:[n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
+    n.jsxs("div",{children:[n.jsx("span",{className:"cs-client-caption",children:"Сводка по клиенту"}),n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
     !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
    ]}),
    visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"})
@@ -2563,7 +2563,8 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  }
  const visibleCount=[...groups.values()].reduce((sum,group)=>sum+group.matches.filter(entry=>entry.unit).length,0);
  if(groups.has(null))groups.get(null).entries=groups.get(null).matches;
- return n.jsxs("section",{className:"client-unit-search","aria-label":"Поиск клиентов и юнитов",children:[
+ const matchHasClientTiles=groups.size===1&&matches.some(entry=>entry.clientId&&entry.unit);
+ return n.jsxs("section",{className:"client-unit-search"+(matchHasClientTiles?" is-client-match":""),"aria-label":"Поиск клиентов и юнитов",children:[
   n.jsx("label",{className:"client-unit-search-label",htmlFor:"portfolio-client-search",children:"Поиск клиента или юнита"}),
   n.jsxs("form",{className:"client-unit-search-form",role:"search","aria-label":"Поиск по клиенту или юниту",
    onSubmit:event=>{
