@@ -1,7 +1,7 @@
 const projectCurrentConstructionStages={"29cd54fb-eaeb-4cf2-9320-2e685395e313":{"label":"Каркас и мезонин","detail":"По графе «Статус»: перекрытие подвала в зоне A; несущий каркас и мезонинная плита в зонах B и C. Последняя запись: 03.03 — мезонинная плита 45%. Это последняя запись источника, а не оценка готовности на сегодня.","rows":[4]},"5fec5f9b-f483-4e82-8c2b-4c01cdd45a3d":{"label":"Фундамент · земляные работы","detail":"По графе «Статус»: блок A — заливка фундамента; блок C и группа E/D/Smartvillas — земляные работы. Для блока B и новых вилл фактический этап не заполнен. Этапы разных блоков не объединяются в общую степень готовности.","rows":[9,10,11,12,13]},"18b942aa-cf04-4355-9e75-be1a2f9bb36b":{"label":"Стены · бассейны · подготовка","detail":"По графе «Статус»: виллы — строительство перегородок и бассейнов (последняя запись 03.03: 75% и 85% соответственно); апартаменты — расчистка территории и подготовка котлована (запись 07.08). Краткое резюме разных частей проекта, не общая готовность. Графа «Статус» имеет приоритет по решению Екатерины 22.10.2026.","rows":[1,2]},"8cd96b10-a3e8-4318-814b-29faddbfe896":{"label":"Кладка стен","detail":"По графе «Статус», последняя запись 03.03: стены апартаментов — 75%, стены вилл — 70%; подготовительные работы общих зон. Это последние записанные сведения, не новая оценка готовности. Графа «Статус» имеет приоритет по решению Екатерины 22.10.2026.","rows":[7,8]}};
 function russianCount(value,one,few,many){const count=Number(value),n=Math.abs(count)%100,last=n%10;return String(value)+" "+(n>=11&&n<=14?many:last===1?one:last>=2&&last<=4?few:many)}
 function unitHasGreenVillageTransfer(rows,unit){let deals=new Set(rows.filter(r=>r.kind==="deal"&&r.data.unit===unit.id&&r.data.status!=="Отменена").map(r=>r.id));let payments=new Set(rows.filter(r=>r.kind==="payment"&&deals.has(r.data.deal)).map(r=>r.id));return rows.some(r=>r.kind==="receipt"&&payments.has(r.data.payment)&&r.data.status==="Подтверждено"&&r.data.method==="Зачёт"&&Number(r.data.amount)>0&&/(?:перевложени[ея]|перенос)[\s\S]{0,100}Green\s*Village/i.test(String(r.data.notes||"")))||rows.some(r=>r.kind==="deal"&&deals.has(r.id)&&/(?:^|\n)Подтверждённое перевложение из Green Village · /u.test(String(r.data.sourceReferences||"")))}
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[974],{907:()=>{},1977:(e,a,t)=>{"use strict";t.d(a,{default:()=>aB});var n=t(3365);function s(e,a){let t=e.find(e=>"agency"===e.kind&&e.id===a)?.data.name;return/^(direct\s*client|прямой\s+клиент)(?:$|\s*[/·(—–-])/i.test(String(t??"").trim())}var i=t(7283);let l=i.Yj().trim().max(24e3).default(""),r=i.Yj().trim().max(1500),d=i.Yj().trim().min(1,"Заполните название").max(150),c=i.Yj().uuid(),o=i.au.number().finite().min(0).max(1e10).refine(e=>.001>Math.abs(100*e-Math.round(100*e)),"Не более двух знаков после запятой"),u=i.Yj().regex(/^(20[2-9]\d|21\d\d)-(0[1-9]|1[0-2])$/,"Укажите месяц начиная с 2024 года").refine(e=>e>="2024-01"),m=i.Yj().regex(/^(20[0-9]\d|21\d\d)-(0[1-9]|1[0-2])$/,"Укажите корректный месяц"),h=i.KC([m,i.eu("")]),p={historicalUnit:i.Ik({cpsDetails:l,name:d,project:c,client:i.KC([c,i.eu("")]).default(""),clientNames:l,sourceKey:r.default(""),status:i.k5(["Ожидает переноса","Перенесён","Частичный перенос","Закрыт возвратом","Требует сверки"]),destinationUnit:i.KC([c,i.eu("")]).default(""),destinationText:l,sourceReferences:l,notes:l}),discrepancy:i.Ik({name:d,entityKind:i.k5(["project","block","unit","client","agency","agent","deal","stage","payment","receipt","transfer"]),entityId:c,field:d,sourceA:d,valueA:r.min(1,"Укажите значение первого источника"),sourceB:d,valueB:r.min(1,"Укажите значение второго источника"),status:i.k5(["Требует проверки","На проверке","Отложено","Решено"]),resolution:r,notes:r}),project:i.Ik({plannedVillaCount:i.au.number().int().min(0).optional(),catalogExcluded:i.k5(["","Да"]).default(""),catalogSummary:r.default(""),sourceProjectName:r.default(""),manualReviewStatus:i.k5(["","Проверено"]).default(""),manualReviewedAt:i.Yj().max(80).default(""),manualReviewedBy:i.Yj().max(300).default(""),manualReviewFingerprint:i.Yj().max(80).default(""),locationMapUrl:i.KC([i.eu(""),i.Yj().trim().max(1500).url().refine(e=>/^https?:\/\//i.test(e),"Укажите ссылку http:// или https://")]).default(""),constructionCompletionText:i.Yj().trim().max(600).default(""),legalEntity:l,companyRegistration:l,companyDocuments:l,landOwner:l,landLeaseDocument:l,projectLeaseholdYears:l,leaseholdExtensionTerms:l,clientContractSignatory:l,signatoryAuthority:l,clientContractTemplate:l,commonClientTerms:l,projectPermits:l,legalNotes:l,projectTenureType:i.k5(["","Лизхолд","Фрихолд"]).default(""),leaseholdStartDate:i.KC([i.Yj().date(),i.eu("")]).default(""),leaseholdEndDate:i.KC([i.Yj().date(),i.eu("")]).default(""),projectMasterPlan:i.Yj().trim().max(24e3).default(""),cpsDetails:l,recordType:i.k5(["Активный","Исторический"]).default("Активный"),name:d,constructionStatus:i.k5(["Не указан","Строится","Достроено"]).default("Не указан"),location:r,notes:r,structure:i.k5(["Блоки","Виллы без блоков"]).default("Блоки")}),block:i.Ik({catalogExcluded:i.k5(["","Да"]).default(""),constructionCompletionText:i.Yj().trim().max(600).default(""),cpsDetails:l,name:d,constructionStatus:i.k5(["Не указан","Строится","Достроено"]).default("Не указан"),project:c,layout:i.k5(["Сетка","Коридор (7 колонок)"]).default("Сетка"),type:i.k5(["Апартаменты","Виллы","Смешанный"]),notes:r}),unit:i.Ik({catalogExcluded:i.k5(["","Да"]).default(""),landArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),buildingArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),livingArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),deliveryDetails:r.default(""),tenureType:i.k5(["","Лизхолд","Фрихолд"]).default(""),masterPlanUrl:i.KC([i.eu(""),i.Yj().trim().max(1500).url("Укажите корректную ссылку").refine(e=>/^https?:\/\//i.test(e),"Ссылка должна начинаться с http:// или https://")]).default(""),leaseholdYears:i.KC([i.Yj().trim().max(100),i.ai().finite().positive()]).default(""),cpsDetails:l,reconciliationDetails:l,databaseDetails:l,inventoryStatus:i.k5(["В учёте","Не существует"]).default("В учёте"),sourceKey:r.default(""),name:d,clientNameSource:r.default(""),clientSourceText:r.default(""),sourceClientStatus:r.default(""),sourceClientId:r.default(""),project:i.KC([c,i.eu("")]).default(""),block:i.KC([c,i.eu("")]),bedrooms:i.au.number().int().min(0).max(30).default(0),type:i.k5(["Апартаменты","Вилла","Пентхаус","Smart villa","Коммерческое помещение"]),floor:r,area:i.KC([i.eu(""),i.au.number().min(0).max(1e5)]),price:i.KC([i.eu(""),o]),status:i.k5(["Не определён","Свободен","Бронь","Продан","Перепродажа","Резерв","Резерв под перевложение","Резерв владельцев"]),positionX:i.au.number().int().min(1).max(50),positionY:i.au.number().int().min(1).max(100),notes:r}),agency:i.Ik({name:d,phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),notes:r}),agent:i.Ik({name:d,agency:c,phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),notes:r}),client:i.Ik({citizenship:r.default(""),communicationLanguage:i.k5(["Не указан","Русскоязычный","Англоязычный","Украинский","Польский","Польский / Английский","Украинский / русский"]).default("Не указан"),cpsDetails:l,firstName:r.default(""),lastName:r.default(""),address:r.default(""),passportNumber:r.default(""),birthDetails:r.default(""),birthDate:r.default(""),sourceReferences:l,sourceKey:r.default(""),name:d,type:i.k5(["Физическое лицо","Компания"]),phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),manager:r,notes:r}),deal:i.Ik({penalty30Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty30Boundary:i.k5(["","Свыше","От"]).default(""),penalty60Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty60Boundary:i.k5(["","Свыше","От"]).default(""),penalty100Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty100Boundary:i.k5(["","Свыше","От"]).default(""),penaltyAccrualPeriod:i.k5(["","Разово","В день","В месяц"]).default(""),penaltyThresholdVerified:i.k5(["","Да"]).default(""),saleType:i.k5(["Продажа компании","Перепродажа инвестора"]).default("Продажа компании"),sellerClient:i.KC([c,i.eu("")]).default(""),individualTerms:l,pbgRefundStatus:i.k5(["Не указано","Предусмотрен","Не предусмотрен"]).default("Не указано"),pbgRefundTrigger:l,pbgRefundTerms:l,paymentScheduleMode:i.k5(["Не указан","По датам","По этапам строительства"]).default("Не указан"),guaranteedIncomeStatus:i.k5(["Не указано","Есть","Нет"]).default("Не указано"),guaranteedIncomeRate:l,guaranteedIncomeDuration:l,contractLeaseholdEnd:i.KC([i.Yj().date(),i.eu("")]).default(""),contractLeaseholdYears:l,contractExtensionTerms:l,penalty30Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penalty30Base:i.k5(["Не указана","Стоимость объекта","Просроченная сумма"]).default("Не указана"),penalty60Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penalty60Base:i.k5(["Не указана","Стоимость объекта","Просроченная сумма"]).default("Не указана"),penalty100Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penaltyTierMode:i.k5(["Не указан","Заменяет","Суммируется"]).default("Не указан"),bookingAmount:i.KC([i.eu(""),o]).default(""),bookingRefundability:i.k5(["Не указана","Возвратная","Невозвратная","По условиям договора"]).default("Не указана"),bookingDocument:l,bookingTerms:l,gracePeriod:l,coBuyerNames:l,cpsDetails:l,signatureDate:r.default(""),sourceClientStatus:r.default(""),agencySource:r.default(""),constructionTerms:l,constructionAddendum:l,penaltyTerms:l,guaranteedIncomeTerms:l,contractDocument:l,documentFolder:l,constructionDeadline:r.default(""),sourceUnitType:l,sourceReferences:l,sourceKey:r.default(""),name:d,client:c,unit:c,agency:i.KC([c,i.eu("")]).default(""),agent:i.KC([c,i.eu("")]).default(""),price:o,status:i.k5(["Черновик","Действует","Завершена","Расторгнута"]),notes:r}),stage:i.Ik({plannedPeriodText:i.Yj().trim().max(100).default(""),status:i.k5(["Не указан","Не начат","В работе","Завершён"]).default("Не начат"),completedDate:i.KC([i.Yj().date(),i.eu("")]).default(""),plannedDate:i.KC([i.Yj().date(),i.eu("")]).default(""),project:i.KC([c,i.eu("")]).default(""),name:d,block:i.KC([c,i.eu("")]),number:i.au.number().int().min(0).max(999),month:u,notes:r}),payment:i.Ik({penaltyFor:i.KC([c,i.eu("")]).default(""),penaltyBasis:l,noticePeriodDays:i.eu(30).optional(),noticeReceivedDate:i.KC([i.Yj().date(),i.eu("")]).optional(),noticeReceiptReference:i.Yj().trim().max(1500).optional(),dueDate:i.KC([i.Yj().date(),i.eu("")]).default(""),rescheduledDate:i.KC([i.Yj().date(),i.eu("")]).default(""),rescheduleReason:l,purpose:i.k5(["Не указан","Бронь","Первый взнос","Рассрочка","Штраф","Прочее"]).default("Не указан"),sourceKey:r.default(""),name:d,deal:c,amount:o.refine(e=>e>0,"Сумма должна быть больше нуля"),rule:i.k5(["Дата","Этап"]),month:h,stage:i.KC([c,i.eu("")]),offset:i.au.number().int().min(0).max(120),status:i.k5(["Ожидаем","Задержка платежа","Привязан к этапу","Перевложены в новый Green Village","Нездоровая дебиторка","К перевложению"]),notes:r}),receipt:i.Ik({resaleDeal:i.KC([c,i.eu("")]).default(""),method:i.k5(["Деньги","Зачёт","Прощение долга"]).default("Деньги"),sourceKey:r.default(""),name:d,payment:c,amount:o.refine(e=>e>0),date:i.Yj().regex(/^\d{4}-\d{2}-\d{2}$/),status:i.k5(["На проверке","Подтверждено","Отменено"]),notes:r}),transfer:i.Ik({name:d,from:c,to:c,amount:o,notes:r,status:i.eu("Черновик")})},x={agreement:"Общий договор апарт-отеля",sourceOverdue:"Просрочка по источнику",sourceSummary:"Финансовая сводка источника",historicalUnit:"Исторический юнит",project:"Проект",block:"Блок / объект",unit:"Юнит",client:"Клиент",agency:"Агентство",agent:"Агент",deal:"Сделка",stage:"Этап",payment:"Плановый платёж",receipt:"Поступление",transfer:"Перевложение",discrepancy:"Расхождение"},j=["Нездоровая дебиторка","К перевложению"],g=e=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(e);const portfolioSnapshotIndexes=new WeakMap;function portfolioSnapshotIndex(rows){let index=portfolioSnapshotIndexes.get(rows);if(index)return index;index={byId:new Map,byKind:new Map,cash:new Map,credit:new Map};for(const row of rows){if(!index.byId.has(row.id))index.byId.set(row.id,row);if(row.data.catalogExcluded!=="Да"&&(row.kind!=="unit"||row.data.inventoryStatus!=="Не существует")){let group=index.byKind.get(row.kind);if(!group)index.byKind.set(row.kind,group=[]);group.push(row)}if(row.kind!=="receipt"||row.data.status!=="Подтверждено")continue;const method=row.data.method,target=!method||method==="Деньги"?index.cash:["Зачёт","Прощение долга"].includes(String(method))?index.credit:null;if(target)target.set(row.data.payment,(target.get(row.data.payment)??0)+Math.round(100*budgetAmount(row)))}portfolioSnapshotIndexes.set(rows,index);return index}function b(e,a){return(portfolioSnapshotIndex(e).cash.get(a)??0)/100}function f(e,a){return(portfolioSnapshotIndex(e).credit.get(a)??0)/100}function y(e,a){return Math.max(0,Math.round(100*budgetAmount(a))-Math.round((b(e,a.id)+f(e,a.id))*100))/100}function paymentDisplayStatus(rows,payment){if(isSupersededPayment(payment))return "Заменён";let amount=budgetAmount(payment),remaining=y(rows,payment);if(amount>0&&remaining===0)return "Погашено";return payment.data.status==="Погашено"?"Ожидаем":payment.data.status||"Ожидаем"}
+(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[974],{907:()=>{},1977:(e,a,t)=>{"use strict";t.d(a,{default:()=>aB});var n=t(3365);function s(e,a){let t=e.find(e=>"agency"===e.kind&&e.id===a)?.data.name;return/^(direct\s*client|прямой\s+клиент)(?:$|\s*[/·(—–-])/i.test(String(t??"").trim())}var i=t(7283);let l=i.Yj().trim().max(24e3).default(""),r=i.Yj().trim().max(1500),d=i.Yj().trim().min(1,"Заполните название").max(150),c=i.Yj().uuid(),o=i.au.number().finite().min(0).max(1e10).refine(e=>.001>Math.abs(100*e-Math.round(100*e)),"Не более двух знаков после запятой"),u=i.Yj().regex(/^(20[2-9]\d|21\d\d)-(0[1-9]|1[0-2])$/,"Укажите месяц начиная с 2024 года").refine(e=>e>="2024-01"),m=i.Yj().regex(/^(20[0-9]\d|21\d\d)-(0[1-9]|1[0-2])$/,"Укажите корректный месяц"),h=i.KC([m,i.eu("")]),p={historicalUnit:i.Ik({cpsDetails:l,name:d,project:c,client:i.KC([c,i.eu("")]).default(""),clientNames:l,sourceKey:r.default(""),status:i.k5(["Ожидает переноса","Перенесён","Частичный перенос","Закрыт возвратом","Требует сверки"]),destinationUnit:i.KC([c,i.eu("")]).default(""),destinationText:l,sourceReferences:l,notes:l}),discrepancy:i.Ik({name:d,entityKind:i.k5(["project","block","unit","client","agency","agent","deal","stage","payment","receipt","transfer"]),entityId:c,field:d,sourceA:d,valueA:r.min(1,"Укажите значение первого источника"),sourceB:d,valueB:r.min(1,"Укажите значение второго источника"),status:i.k5(["Требует проверки","На проверке","Отложено","Решено"]),resolution:r,notes:r}),project:i.Ik({plannedVillaCount:i.au.number().int().min(0).optional(),catalogExcluded:i.k5(["","Да"]).default(""),catalogSummary:r.default(""),sourceProjectName:r.default(""),manualReviewStatus:i.k5(["","Проверено"]).default(""),manualReviewedAt:i.Yj().max(80).default(""),manualReviewedBy:i.Yj().max(300).default(""),manualReviewFingerprint:i.Yj().max(80).default(""),locationMapUrl:i.KC([i.eu(""),i.Yj().trim().max(1500).url().refine(e=>/^https?:\/\//i.test(e),"Укажите ссылку http:// или https://")]).default(""),constructionCompletionText:i.Yj().trim().max(600).default(""),legalEntity:l,companyRegistration:l,companyDocuments:l,landOwner:l,landLeaseDocument:l,projectLeaseholdYears:l,leaseholdExtensionTerms:l,clientContractSignatory:l,signatoryAuthority:l,clientContractTemplate:l,commonClientTerms:l,projectPermits:l,legalNotes:l,projectTenureType:i.k5(["","Лизхолд","Фрихолд"]).default(""),leaseholdStartDate:i.KC([i.Yj().date(),i.eu("")]).default(""),leaseholdEndDate:i.KC([i.Yj().date(),i.eu("")]).default(""),projectMasterPlan:i.Yj().trim().max(24e3).default(""),cpsDetails:l,recordType:i.k5(["Активный","Исторический"]).default("Активный"),name:d,constructionStatus:i.k5(["Не указан","Строится","Достроено"]).default("Не указан"),location:r,notes:r,structure:i.k5(["Блоки","Виллы без блоков"]).default("Блоки")}),block:i.Ik({catalogExcluded:i.k5(["","Да"]).default(""),constructionCompletionText:i.Yj().trim().max(600).default(""),cpsDetails:l,name:d,constructionStatus:i.k5(["Не указан","Строится","Достроено"]).default("Не указан"),project:c,layout:i.k5(["Сетка","Коридор (7 колонок)"]).default("Сетка"),type:i.k5(["Апартаменты","Виллы","Смешанный"]),notes:r}),unit:i.Ik({catalogExcluded:i.k5(["","Да"]).default(""),landArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),buildingArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),livingArea:i.KC([i.eu(""),i.au.number().finite().min(0).max(1e5)]).default(""),deliveryDetails:r.default(""),tenureType:i.k5(["","Лизхолд","Фрихолд"]).default(""),masterPlanUrl:i.KC([i.eu(""),i.Yj().trim().max(1500).url("Укажите корректную ссылку").refine(e=>/^https?:\/\//i.test(e),"Ссылка должна начинаться с http:// или https://")]).default(""),leaseholdYears:i.KC([i.Yj().trim().max(100),i.ai().finite().positive()]).default(""),cpsDetails:l,reconciliationDetails:l,databaseDetails:l,inventoryStatus:i.k5(["В учёте","Не существует"]).default("В учёте"),sourceKey:r.default(""),name:d,clientNameSource:r.default(""),clientSourceText:r.default(""),sourceClientStatus:r.default(""),sourceClientId:r.default(""),project:i.KC([c,i.eu("")]).default(""),block:i.KC([c,i.eu("")]),bedrooms:i.au.number().int().min(0).max(30).default(0),type:i.k5(["Апартаменты","Вилла","Пентхаус","Smart villa","Коммерческое помещение"]),floor:r,area:i.KC([i.eu(""),i.au.number().min(0).max(1e5)]),price:i.KC([i.eu(""),o]),status:i.k5(["Не определён","Свободен","Бронь","Продан","Перепродажа","Резерв","Резерв под перевложение","Резерв владельцев"]),positionX:i.au.number().int().min(1).max(50),positionY:i.au.number().int().min(1).max(100),notes:r}),agency:i.Ik({name:d,phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),notes:r}),agent:i.Ik({name:d,agency:c,phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),notes:r}),client:i.Ik({citizenship:r.default(""),communicationLanguage:i.k5(["Не указан","Русскоязычный","Англоязычный","Украинский","Польский","Польский / Английский","Украинский / русский"]).default("Не указан"),cpsDetails:l,firstName:r.default(""),lastName:r.default(""),address:r.default(""),passportNumber:r.default(""),birthDetails:r.default(""),birthDate:r.default(""),sourceReferences:l,sourceKey:r.default(""),name:d,type:i.k5(["Физическое лицо","Компания"]),phone:r,email:i.KC([i.Yj().email("Проверьте email"),i.eu("")]),manager:r,notes:r}),deal:i.Ik({penalty30Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty30Boundary:i.k5(["","Свыше","От"]).default(""),penalty60Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty60Boundary:i.k5(["","Свыше","От"]).default(""),penalty100Days:i.KC([i.au.number().int().min(1).max(3650),i.eu("")]).default(""),penalty100Boundary:i.k5(["","Свыше","От"]).default(""),penaltyAccrualPeriod:i.k5(["","Разово","В день","В месяц"]).default(""),penaltyThresholdVerified:i.k5(["","Да"]).default(""),saleType:i.k5(["Продажа компании","Перепродажа инвестора"]).default("Продажа компании"),sellerClient:i.KC([c,i.eu("")]).default(""),individualTerms:l,pbgRefundStatus:i.k5(["Не указано","Предусмотрен","Не предусмотрен"]).default("Не указано"),pbgRefundTrigger:l,pbgRefundTerms:l,paymentScheduleMode:i.k5(["Не указан","По датам","По этапам строительства"]).default("Не указан"),guaranteedIncomeStatus:i.k5(["Не указано","Есть","Нет"]).default("Не указано"),guaranteedIncomeRate:l,guaranteedIncomeDuration:l,contractLeaseholdEnd:i.KC([i.Yj().date(),i.eu("")]).default(""),contractLeaseholdYears:l,contractExtensionTerms:l,penalty30Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penalty30Base:i.k5(["Не указана","Стоимость объекта","Просроченная сумма"]).default("Не указана"),penalty60Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penalty60Base:i.k5(["Не указана","Стоимость объекта","Просроченная сумма"]).default("Не указана"),penalty100Percent:i.KC([i.eu(""),i.au.number().finite().min(0).max(100)]).default(""),penaltyTierMode:i.k5(["Не указан","Заменяет","Суммируется"]).default("Не указан"),bookingAmount:i.KC([i.eu(""),o]).default(""),bookingRefundability:i.k5(["Не указана","Возвратная","Невозвратная","По условиям договора"]).default("Не указана"),bookingDocument:l,bookingTerms:l,gracePeriod:l,coBuyerNames:l,cpsDetails:l,signatureDate:r.default(""),sourceClientStatus:r.default(""),agencySource:r.default(""),constructionTerms:l,constructionAddendum:l,penaltyTerms:l,guaranteedIncomeTerms:l,contractDocument:l,documentFolder:l,constructionDeadline:r.default(""),sourceUnitType:l,sourceReferences:l,sourceKey:r.default(""),name:d,client:c,unit:c,agency:i.KC([c,i.eu("")]).default(""),agent:i.KC([c,i.eu("")]).default(""),price:o,status:i.k5(["Черновик","Действует","Завершена","Расторгнута"]),notes:r}),stage:i.Ik({plannedPeriodText:i.Yj().trim().max(100).default(""),status:i.k5(["Не указан","Не начат","В работе","Завершён"]).default("Не начат"),completedDate:i.KC([i.Yj().date(),i.eu("")]).default(""),plannedDate:i.KC([i.Yj().date(),i.eu("")]).default(""),project:i.KC([c,i.eu("")]).default(""),name:d,block:i.KC([c,i.eu("")]),number:i.au.number().int().min(0).max(999),month:u,notes:r}),payment:i.Ik({penaltyFor:i.KC([c,i.eu("")]).default(""),penaltyBasis:l,noticePeriodDays:i.eu(30).optional(),noticeReceivedDate:i.KC([i.Yj().date(),i.eu("")]).optional(),noticeReceiptReference:i.Yj().trim().max(1500).optional(),dueDate:i.KC([i.Yj().date(),i.eu("")]).default(""),rescheduledDate:i.KC([i.Yj().date(),i.eu("")]).default(""),rescheduleReason:l,purpose:i.k5(["Не указан","Бронь","Первый взнос","Рассрочка","Штраф","Прочее"]).default("Не указан"),sourceKey:r.default(""),name:d,deal:c,amount:o.refine(e=>e>0,"Сумма должна быть больше нуля"),rule:i.k5(["Дата","Этап"]),month:h,stage:i.KC([c,i.eu("")]),offset:i.au.number().int().min(0).max(120),status:i.k5(["Ожидаем","Задержка платежа","Привязан к этапу","Перевложены в новый Green Village","Нездоровая дебиторка","К перевложению"]),notes:r}),receipt:i.Ik({resaleDeal:i.KC([c,i.eu("")]).default(""),method:i.k5(["Деньги","Зачёт","Прощение долга"]).default("Деньги"),sourceKey:r.default(""),name:d,payment:c,amount:o.refine(e=>e>0),date:i.Yj().regex(/^\d{4}-\d{2}-\d{2}$/),status:i.k5(["На проверке","Подтверждено","Отменено"]),notes:r}),transfer:i.Ik({name:d,from:c,to:c,amount:o,notes:r,status:i.eu("Черновик")})},x={agreement:"Общий договор апарт-отеля",sourceOverdue:"Просрочка по источнику",sourceSummary:"Финансовая сводка источника",historicalUnit:"Исторический юнит",project:"Проект",block:"Блок / объект",unit:"Юнит",client:"Клиент",agency:"Агентство",agent:"Агент",deal:"Сделка",stage:"Этап",payment:"Плановый платёж",receipt:"Поступление",transfer:"Перевложение",discrepancy:"Расхождение"},j=["Нездоровая дебиторка","К перевложению"],g=e=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(e);const portfolioSnapshotIndexes=new WeakMap;function portfolioSnapshotIndex(rows){let index=portfolioSnapshotIndexes.get(rows);if(index)return index;index={byId:new Map,byKind:new Map,cash:new Map,credit:new Map};for(const row of rows){if(!index.byId.has(row.id))index.byId.set(row.id,row);if(row.data.catalogExcluded!=="Да"&&(row.kind!=="unit"||row.data.inventoryStatus!=="Не существует")){let group=index.byKind.get(row.kind);if(!group)index.byKind.set(row.kind,group=[]);group.push(row)}if(row.kind!=="receipt"||row.data.status!=="Подтверждено")continue;const method=row.data.method,target=!method||method==="Деньги"?index.cash:["Зачёт","Прощение долга"].includes(String(method))?index.credit:null;if(target)target.set(row.data.payment,(target.get(row.data.payment)??0)+Math.round(100*budgetAmount(row)))}portfolioSnapshotIndexes.set(rows,index);return index}function b(e,a){return(portfolioSnapshotIndex(e).cash.get(a)??0)/100}function f(e,a){return(portfolioSnapshotIndex(e).credit.get(a)??0)/100}function y(e,a){return Math.max(0,Math.round(100*budgetAmount(a))-Math.round((b(e,a.id)+f(e,a.id))*100))/100}function paymentDisplayStatus(rows,payment){if(isSupersededPayment(payment))return "Заменён";let amount=budgetAmount(payment),remaining=y(rows,payment);if(amount>0&&remaining===0)return "Погашено";const agreement=handoverPaymentArrangement(rows,payment);if(agreement)return handoverAgreementLabel(agreement);return payment.data.status==="Погашено"?"Ожидаем":payment.data.status||"Ожидаем"}
 function stageSaveData(data){return data.plannedDate?{...data,month:data.plannedDate.slice(0,7)}:data}
 function recordUnit(rows,record){if(!record)return null;let deal=record.kind==="deal"?record:record.kind==="payment"?rows.find(r=>r.kind==="deal"&&r.id===record.data.deal):record.kind==="receipt"?rows.find(r=>r.kind==="deal"&&r.id===rows.find(p=>p.kind==="payment"&&p.id===record.data.payment)?.data.deal):record.kind==="client"?rows.find(r=>r.kind==="deal"&&r.data.client===record.id):null;return rows.find(r=>r.kind==="unit"&&r.id===deal?.data.unit)||null}
 function k(e,a,t){return a.data.block?a.data.block===t.data.block:!!a.data.project&&a.data.project===(t.data.project||e.find(e=>e.id===t.data.block)?.data.project)}function noticePaymentDue(data){
@@ -161,19 +161,48 @@ function projectCustomerFinance(rows,project){
 const financierLedgerCache=new WeakMap();
 const handoverArrangementCache=new WeakMap();
 const handoverPaymentLabel="При передаче ключей";
+const constructionPaymentLabel="После завершения строительства";
+
+function handoverAgreementLabel(agreement){
+ return agreement?.when==="constructionComplete"?constructionPaymentLabel:handoverPaymentLabel;
+}
 
 function handoverArrangements(rows){
  if(!handoverArrangementCache.has(rows)){
   const data=sourceFinanceSummaryRecord(rows)?.data.handoverPaymentArrangements;
-  handoverArrangementCache.set(rows,data?.schemaVersion===1?data.byPayment:{});
+  const source=data?.schemaVersion===1?data:{};
+  const records=new Map(rows.filter(row=>row.kind==="deal").map(row=>[row.id,row]));
+  const byDeal=new Map(Object.entries(source.byDeal||{}).filter(([id,agreement])=>{
+   const deal=records.get(id);
+   return agreement.when==="constructionComplete"&&deal?.data.status==="Действует"&&
+    deal.data.unit===agreement.unitId&&deal.data.client===agreement.clientId;
+  }));
+  handoverArrangementCache.set(rows,{byPayment:source.byPayment||{},byDeal});
  }
  return handoverArrangementCache.get(rows);
 }
 
 function handoverPaymentArrangement(rows,payment){
- const data=payment.data,agreement=handoverArrangements(rows)?.[payment.id];
+ const data=payment.data,{byDeal,byPayment}=handoverArrangements(rows);
+ const construction=byDeal.get(data.deal);
+ if(construction&&data.purpose!=="Штраф"&&!isSupersededPayment(payment)&&
+   !["К перевложению","Перевложены в новый Green Village"].includes(data.status)&&y(rows,payment)>0)return construction;
+ const agreement=byPayment[payment.id];
  return agreement&&agreement.dealId===data.deal&&agreement.sourceDueDate===data.dueDate&&
-  Number(data.amount)===agreement.amountUSD&&!data.rescheduledDate?agreement:null;
+  Number(data.amount)===agreement.amountUSD&&!data.rescheduledDate&&y(rows,payment)>0?agreement:null;
+}
+
+function constructionSourceMatch(row,byDeal){
+ if(!byDeal.size)return null;
+ const client=clientSearchText(row.client||row.counterparty).trim();
+ for(const [dealId,agreement] of byDeal){
+  if(row.dealId){if(row.dealId===dealId&&row.unitId===agreement.unitId)return [dealId,agreement];continue;}
+  if(row.clientId?row.clientId!==agreement.clientId:!agreement.sourceNames.includes(client))continue;
+  if(row.unitId){if(row.unitId===agreement.unitId)return [dealId,agreement];continue;}
+  const unit=String(row.unitLabel||row.unit||"").toLowerCase().replace(/\s+/g,"");
+  if(clientSearchText(row.project).trim()===clientSearchText(agreement.sourceProject).trim()&&unit===agreement.sourceUnit)return [dealId,agreement];
+ }
+ return null;
 }
 
 function handoverArrangementCaption(agreement){
@@ -184,20 +213,31 @@ function financierLedger(rows){
  const data=sourceFinanceSummaryRecord(rows)?.data;
  const plan=data?.financierOpenBalances,cash=data?.financierProjectReceipts;
  if(plan?.schemaVersion!==1||cash?.schemaVersion!==1||!Array.isArray(plan.rows)||!Array.isArray(cash.rows)||!Array.isArray(cash.columns)||!plan.source?.sha256||plan.source.sha256!==cash.source?.sha256)return null;
- if(financierLedgerCache.has(data))return financierLedgerCache.get(data);
+ if(financierLedgerCache.has(rows))return financierLedgerCache.get(rows);
+ const {byDeal,byPayment}=handoverArrangements(rows);
  const projects=new Map(),units=new Map(),agreements=new Map();
  const entry=()=>({cash:[],plan:[]});
  const group=(map,key)=>{if(!map.has(key))map.set(key,entry());return map.get(key);};
- const bySourceCash=cash.rows.map(values=>Object.fromEntries(cash.columns.map((key,index)=>[key,values[index]])));
+ const withConstructionDeal=(row,open)=>{
+  const match=constructionSourceMatch(row,byDeal);
+  if(!match)return row;
+  const [dealId,agreement]=match;
+  return {...row,dealId,clientId:agreement.clientId,...(open&&row.amountUSD>0&&
+   !row.isLegacy&&!/штраф|неустойк|пен[ия]/i.test(row.article||"")?{handoverAgreement:agreement}:{})};
+ };
+ const bySourceCash=cash.rows.map(values=>withConstructionDeal(Object.fromEntries(cash.columns.map((key,index)=>[key,values[index]])),false));
  const handovers=new Map();
- for(const [paymentId,agreement] of Object.entries(handoverArrangements(rows)||{})){
+ for(const [paymentId,agreement] of Object.entries(byPayment)){
   const payment=rows.find(row=>row.id===paymentId&&row.kind==="payment");
   if(!payment||!handoverPaymentArrangement(rows,payment))continue;
   const matches=plan.rows.filter(row=>row.dealId===agreement.dealId&&row.unitId===agreement.unitId&&
     row.dueDate===agreement.sourceDueDate&&row.amountUSD>0&&row.amountUSD<=agreement.amountUSD);
   if(matches.length===1)handovers.set(matches[0],agreement);
  }
- const planRows=plan.rows.map(row=>handovers.has(row)?{...row,handoverAgreement:handovers.get(row)}:row);
+ const planRows=plan.rows.map(row=>{
+  const mapped=withConstructionDeal(row,true);
+  return !mapped.handoverAgreement&&handovers.has(row)?{...mapped,handoverAgreement:handovers.get(row)}:mapped;
+ });
  for(const [type,items] of [["cash",bySourceCash],["plan",planRows]]){
   for(const item of items){
    if(!Number.isFinite(item.amountUSD))continue;
@@ -209,7 +249,7 @@ function financierLedger(rows){
  const cashExceptions=new Map((cash.sourceExceptions||[]).map(row=>[row.sourceRow,row.kind]));
  const checkedOn=verifiedFinancierDate(cash.rowLocatorAudit?.verifiedSourceModifiedTime)||plan.asOfDate;
  const ledger={projects,units,agreements,source:plan.source,asOfDate:plan.asOfDate,checkedOn,planRows,cashRows:bySourceCash,cashExceptions,unassigned:bySourceCash.filter(row=>!row.project||row.project==="Не указан в источнике")};
- financierLedgerCache.set(data,ledger);
+ financierLedgerCache.set(rows,ledger);
  return ledger;
 }
 
@@ -265,7 +305,7 @@ function FinancierLedgerTable({rows,metric,ledger}){
   n.jsx("thead",{children:n.jsx("tr",{children:columns.map(label=>n.jsx("th",{scope:"col",children:label},label))})}),
   n.jsx("tbody",{children:ordered.map(row=>n.jsxs("tr",{children:[
    n.jsx("td",{children:row.unitLabel||row.projectUnit||"—"}),n.jsx("td",{children:row.client||"—"}),
-   n.jsxs("td",{children:!cash&&row.handoverAgreement?[handoverPaymentLabel,n.jsx("small",{children:handoverArrangementCaption(row.handoverAgreement)+" · в Финансисте "+constructionDateText(row.dueDate)})]:[constructionDateText(row[dateKey]),!cash&&row.verifiedContractDueDate&&row.verifiedContractDueDate!==row.dueDate&&n.jsx("small",{children:"По договору "+constructionDateText(row.verifiedContractDueDate)}),!cash&&row.sourceDueDate&&!row.dueDate&&n.jsx("small",{children:"Уточняется · в источнике "+row.sourceDueDate})]}),
+   n.jsxs("td",{children:!cash&&row.handoverAgreement?[handoverAgreementLabel(row.handoverAgreement),n.jsx("small",{children:handoverArrangementCaption(row.handoverAgreement)+(row.dueDate?" · в Финансисте "+constructionDateText(row.dueDate):"")})]:[constructionDateText(row[dateKey]),!cash&&row.verifiedContractDueDate&&row.verifiedContractDueDate!==row.dueDate&&n.jsx("small",{children:"По договору "+constructionDateText(row.verifiedContractDueDate)}),!cash&&row.sourceDueDate&&!row.dueDate&&n.jsx("small",{children:"Уточняется · в источнике "+row.sourceDueDate})]}),
    n.jsx("td",{className:"amount",children:g(row.amountUSD)}),n.jsxs("td",{children:[row.article||"—",cash&&cashNotes[ledger.cashExceptions.get(row.sourceRow)]&&n.jsx("small",{children:cashNotes[ledger.cashExceptions.get(row.sourceRow)]})]}),
    n.jsx("td",{children:n.jsx("a",{className:"record-link",href:source.split("&range=")[0]+"&range=A"+row.sourceRow+":U"+row.sourceRow,target:"_blank",rel:"noopener noreferrer",children:row.sourceRow+" ↗"})})
   ]},row.sourceRow))}),
@@ -354,9 +394,14 @@ function FinancierUnitLedger({ledger,entry,title="Расчёты по Финан
  return n.jsxs("section",{className:"unit-cash-attribution","aria-label":title,children:[
   n.jsx("h3",{children:title}),
   n.jsx(FinancierVerification,{ledger,label:"Расчёты сверены"}),
-  n.jsx("dl",{children:financierMetrics.map(([metric,label])=>n.jsxs("div",{children:[
-   n.jsx("dt",{children:label}),n.jsx("dd",{children:g(sourceOverdueTotal(financierMetricRows(entry,metric,day)))+" USD"})
-  ]},metric))}),
+  n.jsx("dl",{children:financierMetrics.flatMap(([metric,label])=>{
+   const amount=sourceOverdueTotal(financierMetricRows(entry,metric,day));
+   return metric==="overdue"&&amount===0?[]:[n.jsxs("div",{children:[
+    n.jsx("dt",{children:label}),n.jsx("dd",{children:csMoney(amount)})
+   ]},metric)];
+  })}),
+  entry.plan.some(row=>row.handoverAgreement?.when==="constructionComplete")&&n.jsx("p",{className:"project-finance-note",children:
+   constructionPaymentLabel+" · "+csMoney(sourceOverdueTotal(entry.plan.filter(row=>row.handoverAgreement?.when==="constructionComplete")))}),
   [["cash","Поступления"],["plan","Открытые платежи"]].map(([metric,label])=>entry[metric].length>0&&n.jsxs("details",{children:[
    n.jsx("summary",{children:label}),n.jsx(FinancierLedgerTable,{rows:entry[metric],metric,ledger})
   ]},metric))
@@ -588,7 +633,16 @@ const sourceOverdueManualReasons=['Не указана','Нет средств �
 function sourceOverdueRecord(rows){return rows.filter(r=>r.kind==='sourceOverdue'&&r.data.schemaVersion===1&&Array.isArray(r.data.rows)).sort((a,b)=>String(b.data.asOfDate).localeCompare(String(a.data.asOfDate))||Number(b.version)-Number(a.version))[0]}
 function financierOverdueSnapshot(rows){
  const ledger=financierLedger(rows),prior=sourceOverdueRecord(rows);
- if(!ledger)return prior;
+ if(!ledger){
+  const {byDeal}=handoverArrangements(rows);
+  if(!prior||!byDeal.size)return prior;
+  const original=prior.data.rows||[];
+  return {...prior,data:{...prior.data,rows:original.filter(row=>{
+   const date=String(row.dueDate||row.invoiceDate||"");
+   const label=String(row.projectUnit||"").match(/(?:^|\s)([a-z]\s*\d+|\d+)$/i)?.[1];
+   return !date||!constructionSourceMatch({...row,unitLabel:row.unitLabel||label,project:row.project||String(row.projectUnit||"").slice(0,-(label||"").length).trim()},byDeal);
+  })}};
+ }
  const oldRows=new Map((prior?.data.rows||[]).map(row=>[row.key,row]));
  const source=ledger.source.url||sourceFinanceDefaultUrl;
  return {...prior,annotationRecord:prior,data:{...prior?.data,sourceDate:ledger.asOfDate,asOfDate:ledger.asOfDate,coveredThrough:ledger.asOfDate,
@@ -1065,8 +1119,11 @@ function PaymentPlan(props){
  const [reviewOpen,setReviewOpen]=C.useState(false);
  const [selection,setSelection]=C.useState(null);
  const calendar=props.rows.find(row=>row.kind==="expectedPaymentCalendar"&&row.data.schemaVersion===1&&Array.isArray(row.data.schedule));
- const schedule=calendar?.data.schedule||[];
- const stage=calendar?.data.stage||[];
+ const {byDeal}=handoverArrangements(props.rows);
+ const inCalendar=row=>!constructionSourceMatch(row,byDeal);
+ const schedule=(calendar?.data.schedule||[]).filter(inCalendar);
+ const stage=(calendar?.data.stage||[]).filter(inCalendar);
+ const deferred=(financierLedger(props.rows)?.planRows||[]).filter(row=>row.handoverAgreement?.when==="constructionComplete");
  const stageColumns=paymentPlanStageColumns(stage);
  return n.jsxs("section",{className:"payment-plan",children:[
   calendar?.data.stageReviewPending?n.jsx("p",{className:"payment-plan-coverage",children:"В итог включены подтверждённые этапные платежи. Сверка остальных продолжается."}):null,
@@ -1076,6 +1133,10 @@ function PaymentPlan(props){
     stage:stage.filter(row=>paymentPlanStagePeriod(row).startsWith(String(year)+"-")),
     stageColumns,onOpen:setSelection,available:!!calendar,stageReviewPending:!!calendar?.data.stageReviewPending
    },year)),
+   deferred.length>0&&n.jsxs("details",{className:"panel stage-payment-review payment-plan-review",children:[
+    n.jsx("summary",{children:n.jsx("strong",{children:constructionPaymentLabel+" · "+csMoney(sourceOverdueTotal(deferred))})}),
+    n.jsx(FinancierLedgerTable,{rows:deferred,metric:"plan",ledger:financierLedger(props.rows)})
+   ]}),
    calendar?.data.pendingClients?n.jsx(PaymentPlanPending,{data:calendar.data.pendingClients},"pending-clients"):null
   ]}),
   selection&&calendar?n.jsx(PaymentPlanDetails,{
@@ -1108,6 +1169,7 @@ function StagePaymentsPilot({rows,onSelect,constructionForProject,getProjectStat
  };
  for(const payment of rows){
   if(payment.kind!=="payment"||payment.data.rule!=="Этап"||!payment.data.stage||payment.data.purpose==="Штраф"||["К перевложению","Перевложены в новый Green Village"].includes(payment.data.status))continue;
+  if(handoverPaymentArrangement(rows,payment))continue;
   const stage=records.get(payment.data.stage),deal=records.get(payment.data.deal);
   if(stage?.kind!=="stage"||deal?.kind!=="deal"||deal.data.status!=="Действует"||deal.data.saleType==="Перепродажа инвестора")continue;
   const unit=records.get(deal.data.unit),stageBlock=records.get(stage.data.block),unitBlock=records.get(unit?.data.block);
@@ -1386,6 +1448,7 @@ function OverviewAnnualPayments({rows}){
    ["Платежи по графику",totals.scheduled],["Привязки к этапам",totals.byStages],["Итого",totals.total]
   ].map(([label,amount])=>n.jsxs("div",{children:[n.jsx("dt",{children:label}),n.jsx("dd",{children:g(amount)})]},label))}):
    n.jsx("p",{className:"overview-monthly-note",children:today>="2028-01-01"?"Плановый период завершён.":"План ожидается."}),
+  totals&&handoverArrangements(rows).byDeal.size>0&&n.jsx("p",{className:"overview-monthly-note",children:"Платежи без календарной даты показаны отдельно в ожидаемых платежах."}),
   totals&&n.jsx("a",{className:"overview-plan-link",href:"#stage-tracker",children:"Подробнее в этапах строительства →"})
  ]});
 }
@@ -1502,12 +1565,14 @@ function SourceFinanceSummary({rows}){
  const overdueReview=detail==="overdue"?overviewContractualOverdue(rows,data,today):null;
  const activeCash=ledger?sourceOverdueTotal(ledger.cashRows.filter(row=>sourceNames.has(row.project))):Number(data.cashReceived);
  const totalCash=ledger?sourceOverdueTotal(ledger.cashRows):activeCash;
- const activePlan=ledger?sourceOverdueTotal(ledger.planRows.filter(row=>!row.isLegacy&&sourceNames.has(row.project))):Number(data.expectedOther);
+ const activePlanRows=ledger?.planRows.filter(row=>!row.isLegacy&&sourceNames.has(row.project))||[];
+ const activePlan=ledger?sourceOverdueTotal(activePlanRows):Number(data.expectedOther);
+ const afterConstruction=sourceOverdueTotal(activePlanRows.filter(row=>row.handoverAgreement?.when==="constructionComplete"));
  const checkedDate=sourceFinanceCheckedDate(data);
  const showGreenBalance=greenBalance?.overviewReady===true&&Number.isFinite(greenBalance.amountUSD);
  const metrics=[
   ["cash","Получено от клиентов",totalCash,ledger?"За весь период, включая старый Green Village":sourceCashStartCaption(data.cashStartDate)],
-  ["expected","Осталось получить от клиентов",activePlan,"По действующему плану"],
+  ["expected","Осталось получить от клиентов",activePlan,afterConstruction>0?"В том числе после завершения строительства · "+csMoney(afterConstruction):"По действующему плану"],
   ["overdue","Просроченная задолженность от клиентов",overdueAmount,"Входит в плановые платежи"],
   ...(showGreenBalance?[["green","К перевложению",greenBalance.amountUSD,legacyGreenVillageLabel]]:[])
  ];
@@ -1901,21 +1966,36 @@ function csMoney(value){
  return Number.isFinite(value)?g(value)+" USD":"Нет данных";
 }
 function clientSearchText(value){
- const cyrillic={а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"i",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya"};
- return String(value??"").toLowerCase().replace(/[а-яё]/g,char=>cyrillic[char]).normalize("NFD").replace(/\p{M}/gu,"");
+ const cyrillic={а:"a",б:"b",в:"v",г:"g",д:"d",е:"e",ё:"e",ж:"zh",з:"z",и:"i",й:"i",к:"k",л:"l",м:"m",н:"n",о:"o",п:"p",р:"r",с:"s",т:"t",у:"u",ф:"f",х:"kh",ц:"ts",ч:"ch",ш:"sh",щ:"shch",ъ:"",ы:"y",ь:"",э:"e",ю:"yu",я:"ya",і:"i",ї:"yi",є:"ye",ґ:"g"};
+ return String(value??"").toLowerCase().replace(/[а-яёіїєґ]/g,char=>cyrillic[char]).normalize("NFD").replace(/\p{M}/gu,"");
 }
+function clientNameSearchKey(value){
+ return clientSearchText(value)
+  .replace(/\bye(?=[a-z])/g,"e").replace(/shch|sch/g,"sh").replace(/tch/g,"ch")
+  .replace(/kh|(?<=a)h(?=in\b)/g,"k").replace(/ph/g,"f").replace(/x/g,"ks").replace(/y/g,"i")
+  .replace(/([a-z])\1+/g,"$1")
+  .replace(/\b[ao]leksand(?:e)?r\b/g,"aleksandr")
+  .replace(/\bandrei?\b/g,"andri").replace(/\bev[gh]eni?\b/g,"evgeni")
+  .replace(/\bfed[io]r\b/g,"fedor");
+}
+
+function clientSearchMatches(text,nameKey,tokens){
+ return tokens.length>0&&tokens.every(token=>text.includes(token)||
+  (nameKey&&/^[a-z]{3,}$/.test(token)&&nameKey.includes(clientNameSearchKey(token))));
+}
+
 function ClientSearchPayments({model,finance,ledger,schedule=[]}){
  const payments=model?.payments||[];
  const cash=finance?.cash||[];
  const dateText=value=>value?constructionDateText(value):"Дата уточняется";
  const plans=finance?finance.plan.map(row=>({
   key:"plan-"+row.sourceRow,kind:"plan",date:row.dueDate,label:row.article||"Платёж по графику",amount:row.amountUSD,
-  dateLabel:row.handoverAgreement?handoverPaymentLabel:"",
+  dateLabel:row.handoverAgreement?handoverAgreementLabel(row.handoverAgreement):"",
   note:row.handoverAgreement?handoverArrangementCaption(row.handoverAgreement):row.verifiedContractDueDate&&row.verifiedContractDueDate!==row.dueDate?"По договору — "+dateText(row.verifiedContractDueDate):
    !row.dueDate&&row.sourceDueDate?"Дата в плане — "+row.sourceDueDate:""
  })):model?payments.map(({payment,due,sourceDue,month,amount,remaining,handoverAgreement})=>({
   key:payment.id,kind:"plan",date:due||sourceDue||(month?month+"-01":""),
-  dateLabel:handoverAgreement?handoverPaymentLabel:due||sourceDue?dateText(due||sourceDue):
+  dateLabel:handoverAgreement?handoverAgreementLabel(handoverAgreement):due||sourceDue?dateText(due||sourceDue):
    payment.data.noticePeriodDays===30?"Через 30 дней после уведомления":month?w(month):payment.data.rule==="Этап"?"По завершении этапа":"",
   label:payment.data.name||"Платёж по графику",amount,
   note:handoverAgreement?handoverArrangementCaption(handoverAgreement):remaining>0&&Math.abs(remaining-amount)>=0.01?"Осталось оплатить "+csMoney(remaining):remaining===0?"Оплачено":""
@@ -1968,13 +2048,18 @@ function clientSearchDealLink(deal,reviewedDocuments){
  if(!data)return null;
  const contract=portfolioDocumentUrls(data.contractDocument);
  const addenda=portfolioDocumentUrls(data.constructionAddendum).filter(href=>!contract.includes(href));
+ const signed=clientSearchSignedDocuments(reviewedDocuments);
  const byUrl=new Map((Array.isArray(reviewedDocuments)?reviewedDocuments:[]).filter(doc=>doc?.url).map(doc=>[doc.url,doc]));
  const reviewed=[...byUrl.values()].filter(doc=>!contract.includes(doc.url)&&!addenda.includes(doc.url));
  const folder=portfolioDocumentUrls(data.documentFolder)[0]||String(data.notes||"").match(/(?:^|\n)Договор:\s*(https:\/\/\S+)/)?.[1];
+ const latestContract=signed.find(doc=>doc.role==="signedContract");
+ const primary=latestContract?[latestContract.url]:contract;
+ const signedAddenda=signed.filter(doc=>doc.role==="signedAddendum");
+ const supplemental=signedAddenda.length?signedAddenda.map(doc=>doc.url):addenda;
  const links=[
-  ...contract.map((url,index)=>[url,byUrl.get(url)?.label||(index===0?"Договор":"Документ "+(index+1))]),
-  ...addenda.map((url,index)=>[url,byUrl.get(url)?.label||(addenda.length===1?"Доп. соглашение":"Доп. соглашение "+(index+1))]),
-  ...reviewed.map(doc=>[doc.url,doc.label||"Документ сделки"]),
+  ...primary.map((url,index)=>[url,byUrl.get(url)?.label||(index===0?"Договор":"Документ "+(index+1))]),
+  ...supplemental.map((url,index)=>[url,byUrl.get(url)?.label||(supplemental.length===1?"Доп. соглашение":"Доп. соглашение "+(index+1))]),
+  ...reviewed.filter(doc=>!primary.includes(doc.url)&&!supplemental.includes(doc.url)&&(!latestContract||!["signedContract","signedAddendum"].includes(doc.role))).map(doc=>[doc.url,doc.label||"Документ сделки"]),
   ...(!contract.length&&folder?[[folder,"Документы сделки"]]:[])
  ];
  return links.length?n.jsx("span",{className:"cs-links",children:links.map(([url,label])=>n.jsx("span",{children:clientSearchSourceLink(url,label)},url))}):null;
@@ -2058,7 +2143,20 @@ function clientSearchFinance(model,finance,today,entry,pendingNote=""){
  };
 }
 
-function clientSearchVerifiedConstruction(deal,terms){
+function clientSearchSignedDocuments(documents){
+ const valid=doc=>["signedContract","signedAddendum"].includes(doc?.role)&&doc.superseded!==true&&
+  /^https:\/\/(?:drive|docs)\.google\.com\//.test(doc.url||"")&&clientSearchDayNumber(doc.date)!==null;
+ return (Array.isArray(documents)?documents:[]).filter(valid).sort((a,b)=>b.date.localeCompare(a.date));
+}
+
+function clientSearchLatestTerms(documents,field){
+ const document=clientSearchSignedDocuments(documents).find(doc=>doc[field]?.terms?.trim());
+ return document?{...document[field],sourceUrl:document.url}:null;
+}
+
+function clientSearchVerifiedConstruction(deal,terms,documents){
+ const current=clientSearchLatestTerms(documents,"constructionTerms");
+ if(current)return current;
  if(!deal||!terms||clientSearchDayNumber(terms.deadline)===null)return undefined;
  const fileId=terms.sourceUrl?.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1];
  if(!fileId||!String(deal.data.contractDocument||"").includes("/file/d/"+fileId+"/"))return undefined;
@@ -2082,7 +2180,7 @@ function ClientSearchConstruction({entry,terms,figures,model}){
  const rate=terms&&Number.isFinite(terms.ratePercent)&&terms.ratePercent>0?terms.ratePercent:null;
  const period=terms?.period==="year"?"в год":terms?.period==="month"?"в месяц":"";
  const base=terms?.base==="price"?model.totals.price:terms?.base==="paid"?figures.paid:null;
- const indicative=rate!==null&&period&&Number.isFinite(base)&&base>0?Math.round(base*rate)/100:null;
+ const indicative=terms?.showEstimate!==false&&rate!==null&&period&&Number.isFinite(base)&&base>0?Math.round(base*rate)/100:null;
  const claim=activeConstructionClaim(terms?.claim);
  const completion=terms?.completion;
  return n.jsxs("section",{className:"cs-penalty-party cs-construction","aria-label":"Для девелопера",children:[
@@ -2119,6 +2217,7 @@ function ClientSearchPenaltyTerms({items,terms,documents}){
    const verified=signed&&deal.data.penaltyThresholdVerified==="Да";
    const signedDocument=reviewed?.some(document=>document.role==="signedContract");
    const recorded=String(deal.data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[0].trim();
+   const documentTerms=clientSearchLatestTerms(reviewed,"paymentTerms");
    const clientTerms=(verified||signedDocument)&&/(штраф|неустойк|пени|удержан|санкц|просроч|задерж)/i.test(recorded)?recorded:"";
    return n.jsxs("article",{className:"cs-penalty-deal",children:[
     n.jsxs("header",{className:"cs-section-heading",children:[
@@ -2128,11 +2227,14 @@ function ClientSearchPenaltyTerms({items,terms,documents}){
     n.jsxs("div",{className:"cs-penalty-parties",children:[
      n.jsxs("section",{className:"cs-penalty-party","aria-label":"Для клиента",children:[
       n.jsx("h6",{children:"Для клиента"}),
-      (verified||model.totals.penaltyAccrued>0)&&n.jsx(ClientSearchPenalty,{deal,model,verified}),
-      clientTerms&&(verified?n.jsxs("details",{children:[n.jsx("summary",{children:"Формулировка договора"}),n.jsx("p",{className:"cs-contract-text",children:clientTerms})]}):n.jsx("p",{className:"cs-contract-text",children:clientTerms})),
-      !clientTerms&&!verified&&n.jsx("p",{children:"Условия штрафов по договору пока не подтверждены."})
+      ((!documentTerms&&verified)||model.totals.penaltyAccrued>0)&&n.jsx(ClientSearchPenalty,{deal,model,verified:!documentTerms&&verified}),
+      documentTerms?n.jsxs(n.Fragment,{children:[
+       n.jsx("p",{className:"cs-contract-text",children:documentTerms.terms}),
+       n.jsx(PortfolioVerification,{label:documentTerms.clause?"Условия сверены · "+documentTerms.clause:"Условия сверены",href:documentTerms.sourceUrl})
+      ]}):clientTerms&&(verified?n.jsxs("details",{children:[n.jsx("summary",{children:"Формулировка договора"}),n.jsx("p",{className:"cs-contract-text",children:clientTerms})]}):n.jsx("p",{className:"cs-contract-text",children:clientTerms})),
+      !documentTerms&&!clientTerms&&!verified&&n.jsx("p",{children:"Условия штрафов по договору пока не подтверждены."})
      ]}),
-     n.jsx(ClientSearchConstruction,{entry,terms:clientSearchVerifiedConstruction(deal,terms?.[deal.id]),figures,model})
+     n.jsx(ClientSearchConstruction,{entry,terms:clientSearchVerifiedConstruction(deal,terms?.[deal.id],reviewed),figures,model})
     ]})
    ]},deal.id);
   })
@@ -2165,7 +2267,7 @@ function ClientSearchMetrics({items,className=""}){
 }
 
 function ClientSearchReviewedAddenda({documents}){
- const addenda=(documents||[]).filter(doc=>doc.role==="signedAddendum"&&doc.terms);
+ const addenda=clientSearchSignedDocuments(documents).filter(doc=>doc.role==="signedAddendum"&&doc.terms);
  if(!addenda.length)return null;
  return n.jsxs("section",{className:"cs-reviewed-addenda","aria-label":"Условия по подписанным допсоглашениям",children:[
   n.jsx("h5",{children:"Условия по подписанным допсоглашениям"}),
@@ -2185,7 +2287,8 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
  ]:[];
  const difference=figures?.verifiedPlan&&Number.isFinite(model?.totals.remaining)&&Math.abs(model.totals.remaining-figures.remaining)>=0.01;
  const hasLedger=finance?.cash?.length>0||finance?.plan?.length>0;
- const atHandover=(finance?.plan||[]).filter(row=>row.handoverAgreement);
+ const atHandover=finance?finance.plan.filter(row=>row.handoverAgreement):
+  (model?.payments||[]).filter(row=>row.handoverAgreement&&row.remaining>0).map(row=>({...row,amountUSD:row.remaining}));
  const deadline=terms?.deadline||deal?.data.constructionDeadline;
  return n.jsxs("section",{className:"client-search-unit",id:"search-unit-"+entry.key,tabIndex:-1,children:[
   n.jsxs("header",{className:"cs-unit-heading",children:[
@@ -2194,7 +2297,7 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,onOpe
   ]}),
   model?n.jsxs(n.Fragment,{children:[
    metrics.length>0&&n.jsx(ClientSearchMetrics,{items:metrics}),
-   atHandover.length>0&&n.jsx("p",{className:"cs-credit-note",children:handoverPaymentLabel+" · "+csMoney(sourceOverdueTotal(atHandover))+" · устная договорённость"}),
+   atHandover.length>0&&n.jsx("p",{className:"cs-credit-note",children:handoverAgreementLabel(atHandover[0].handoverAgreement)+" · "+csMoney(sourceOverdueTotal(atHandover))+" · устная договорённость"}),
    finance&&n.jsx(FinancierVerification,{ledger,label:"Оплаты и план сверены"}),
    figures.verifiedPlan&&difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по текущему плану."}),
    figures.pendingNote?n.jsx("p",{className:"cs-difference",children:figures.pendingNote}):!figures.verifiedPlan&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
@@ -2264,7 +2367,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
   ...(credits>0?[[agreements.length?"Оплачено по договору с зачётами":"Оплачено с зачётами",paid]]:[])
  ];
  const unitSummary=({entry,model,finance,figures})=>n.jsx(ClientSearchUnitSummary,{
-  entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id]),
+  entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id],reviewedDocs?.[entry.deal?.id]),
   reviewedDocuments:reviewedDocs?.[entry.deal?.id],onOpen
  },entry.key);
  return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
@@ -2380,7 +2483,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    const projectLabel=[portfolioProjectDisplayName(project),block?.data.name].filter(Boolean).join(" · ");
    const nameText=normalize([clientName,fullName,firstName,lastName,coBuyers].filter(Boolean).join(" "));
    const primaryText=normalize([clientName,fullName,firstName,lastName,projectLabel,unitLabel].filter(Boolean).join(" "));
-   result.set(key,{key,clientId:client.id,agreement,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,nameText,manager:deal?.data.accountManager||client.data.manager,
+   result.set(key,{key,clientId:client.id,agreement,deal,unit,clientName,projectLabel,unitLabel,primaryText,coBuyers,nameText,nameKey:clientNameSearchKey(nameText),manager:deal?.data.accountManager||client.data.manager,
     text:[primaryText,normalize(coBuyers)].join(" ")});
   }
   for(const deal of deals)add(byId.get(deal.data.client),byId.get(deal.data.unit),deal,String(deal.data.coBuyerNames||"").trim());
@@ -2398,7 +2501,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    const clientName=name||fullName||[firstName,lastName].filter(Boolean).join(" ");
    if(!clientName)continue;
    const nameText=normalize([clientName,fullName,firstName,lastName].filter(Boolean).join(" "));
-   result.set(client.id,{key:client.id,clientId:client.id,clientName,manager,nameText,primaryText:nameText,text:nameText,projectLabel:"",unitLabel:""});
+   result.set(client.id,{key:client.id,clientId:client.id,clientName,manager,nameText,nameKey:clientNameSearchKey(nameText),primaryText:nameText,text:nameText,projectLabel:"",unitLabel:""});
   }
   const linked=new Set([...result.values()].map(entry=>entry.unit?.id));
   for(const unit of rows){
@@ -2409,7 +2512,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    const unitLabel=projectFinanceUnitLabel(unit);
    const prospectiveName=unitBookingClientName(unit);
    const text=normalize([projectLabel,unitLabel,prospectiveName,prospectiveName&&unit.data.clientSourceText].filter(Boolean).join(" "));
-   result.set(unit.id,{key:unit.id,clientId:null,unit,projectLabel,unitLabel,clientName:prospectiveName,primaryText:text,text});
+   result.set(unit.id,{key:unit.id,clientId:null,unit,projectLabel,unitLabel,clientName:prospectiveName,nameKey:clientNameSearchKey(prospectiveName),primaryText:text,text});
   }
   return [...result.values()].sort((left,right)=>
    left.clientName.localeCompare(right.clientName,"ru")||
@@ -2417,8 +2520,8 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    left.unitLabel.localeCompare(right.unitLabel,"ru",{numeric:true}));
  },[rows]);
  const active=query.trim().length>=2;
- const tokens=normalize(query).trim().split(/\s+/).filter(Boolean);
- const matches=active?entries.filter(e=>tokens.every(token=>e.text.includes(token))):[];
+ const tokens=normalize(query).trim().split(/[\s,;]+/).filter(Boolean);
+ const matches=active?entries.filter(entry=>clientSearchMatches(entry.text,entry.nameKey,tokens)):[];
  const groups=new Map();
  for(const entry of matches){
   if(!groups.has(entry.clientId))groups.set(entry.clientId,{matches:[],entries:[]});
@@ -2426,7 +2529,7 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  }
  for(const entry of entries)if(entry.clientId)groups.get(entry.clientId)?.entries.push(entry);
  for(const group of groups.values()){
-  if(group.matches.some(entry=>entry.nameText&&tokens.every(token=>entry.nameText.includes(token)))){
+  if(group.matches.some(entry=>entry.nameText&&clientSearchMatches(entry.nameText,entry.nameKey,tokens))){
    const currentEntries=group.entries.filter(entry=>!entry.deal||["Действует","Завершена"].includes(entry.deal.data.status));
    if(currentEntries.length)group.matches=currentEntries;
   }
