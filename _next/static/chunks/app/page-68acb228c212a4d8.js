@@ -2174,8 +2174,7 @@ function ClientSearchConstruction({entry,terms,figures,model,documents}){
  if(!deal)return null;
  const data=deal.data;
  const fallback=String(data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[1]?.trim();
- const storedConstruction=String(data.constructionTerms||"").trim();
- const fallbackTerms=data.contractDocument&&(fallback||(/(штраф|неустойк|компенсац)/i.test(storedConstruction)?storedConstruction:""));
+ const fallbackTerms=data.contractDocument?fallback:"";
  const sourceDeadline=terms?.deadline||data.constructionDeadline;
  const deadline=sourceDeadline?constructionDateText(sourceDeadline):"";
  const grace=Number.isInteger(terms?.graceMonths)?russianCount(terms.graceMonths,"месяц","месяца","месяцев"):"";
@@ -2210,7 +2209,14 @@ function ClientSearchConstruction({entry,terms,figures,model,documents}){
  ]});
 }
 
-function ClientSearchPenaltyTerms({items,terms,documents}){
+const contractReviewStatus={
+ pledge:"Есть документы по залогу. Подписанный договор по этому юниту и покупателю пока не найден.",
+ buyer:"Доступные документы оформлены на другую сторону. Нужен подписанный договор или документ о переходе прав.",
+ transfer:"Подтверждён документ о передаче прав. Основной инвестиционный договор пока не найден.",
+ number:"В документах используются старые номера юнитов. Нужно подтвердить соответствие по подписанному договору."
+};
+
+function ClientSearchPenaltyTerms({items,terms,documents,gaps}){
  const deals=[...new Map(items.filter(({entry})=>entry.deal&&["Действует","Завершена"].includes(entry.deal.data.status)).map(item=>[item.entry.deal.id,item])).values()];
  if(!deals.length)return null;
  return n.jsxs("section",{className:"client-search-penalties","aria-label":"Штрафы и компенсации по договорам",children:[
@@ -2222,7 +2228,8 @@ function ClientSearchPenaltyTerms({items,terms,documents}){
    const signedDocument=clientSearchSignedDocuments(reviewed).find(document=>document.role==="signedContract");
    const contractStatus=signedDocument?
     "Подписанный договор проверен · "+constructionDateText(signedDocument.signedDate||signedDocument.date):
-    signed?"Договор из карточки · последняя редакция требует сверки":"Подписанный файл договора пока не привязан";
+    signed?"Договор из карточки · последняя редакция требует сверки":
+     contractReviewStatus[gaps?.[deal.id]]||"Подписанный файл договора пока не привязан";
    const recorded=String(deal.data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[0].trim();
    const documentTerms=clientSearchLatestTerms(reviewed,"paymentTerms");
    const clientTerms=(verified||signedDocument)&&/(штраф|неустойк|пени|удержан|санкц|просроч|задерж)/i.test(recorded)?recorded:"";
@@ -2403,7 +2410,8 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows,searchPreview:true})]},agreement.id)),
    past.length>0&&n.jsxs("details",{className:"cs-history",children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]}),
    n.jsx(ClientSearchExpenses,{entry:expenses,asOfDate:expenseSource?.asOfDate}),
-   n.jsx(ClientSearchPenaltyTerms,{items:current,terms,documents:reviewedDocs}),
+   n.jsx(ClientSearchPenaltyTerms,{items:current,terms,documents:reviewedDocs,
+    gaps:source?.contractReviewGaps?.schemaVersion===1?source.contractReviewGaps.byDeal:null}),
    n.jsx(ClientSearchConcerns,{items:concerns})
   ]})
  ]});
