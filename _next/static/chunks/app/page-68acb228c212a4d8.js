@@ -2394,20 +2394,27 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
   entry,model,ledger,finance,figures,terms:clientSearchVerifiedConstruction(entry.deal,terms?.[entry.deal?.id],reviewedDocs?.[entry.deal?.id]),
   reviewedDocuments:reviewedDocs?.[entry.deal?.id],onOpen
  },entry.key);
- return n.jsxs("section",{className:"client-search-group"+(first.clientId?" has-client":"")+(tileMatches.length?"":" no-units"),children:[
-  first.clientId&&n.jsxs("div",{className:"cs-client-intro",children:[
-   n.jsxs("header",{className:"cs-client-heading",children:[
-    n.jsxs("div",{children:[n.jsx("span",{className:"cs-client-caption",children:"Сводка по клиенту"}),n.jsx("h3",{children:first.clientName}),n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")})]}),
-    !single&&n.jsx("button",{type:"button",className:"cs-link","aria-expanded":visible,onClick:()=>setExpanded(!expanded),children:visible?"Свернуть":"Показать сводку"})
-   ]}),
-   visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"})
-  ]}),
-  tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results","aria-label":"Найденные юниты",children:tileMatches.map(match=>
+ const tiles=tileMatches.length>0&&n.jsx("ul",{className:"client-unit-search-results","aria-label":"Найденные юниты",children:tileMatches.map(match=>
    n.jsx("li",{children:renderTile(match.unit,{
     context:match.projectLabel,description:[livingAreaDisplay(match.unit),Number(match.unit.data.bedrooms)>0?match.unit.data.bedrooms+" сп.":""].filter(Boolean).join(" · "),personLabel:!match.clientId&&match.clientName?"Бронь на имя":"Клиент",personName:match.coBuyers&&!clientSearchMatches(match.primaryText,clientNameSearchKey(match.clientName),tokens)?match.coBuyers:match.clientName,
     onOpen:()=>onOpen(match.unit,match.deal)
-   })},match.key))}),
-  first.clientId&&visible&&n.jsxs("aside",{className:"client-search-summary","aria-label":"Сводка по клиенту",children:[
+   })},match.key))});
+ if(!first.clientId)return tiles;
+ const headingId="search-client-"+first.clientId;
+ const summaryId=headingId+"-summary";
+ return n.jsxs("section",{className:"client-search-group has-client","aria-labelledby":headingId,children:[
+  n.jsxs("div",{className:"cs-client-overview",children:[
+   n.jsxs("header",{className:"cs-client-heading",children:[
+    n.jsx("span",{className:"cs-client-caption",children:"Сводка по клиенту"}),
+    n.jsx("h3",{id:headingId,children:first.clientName}),
+    n.jsx("small",{children:russianCount(entries.filter(entry=>entry.unit).length,"юнит","юнита","юнитов")+(first.manager?" · "+first.manager:"")}),
+    !single&&n.jsx("button",{type:"button",className:"cs-link cs-client-toggle","aria-expanded":visible,"aria-controls":summaryId,
+     onClick:()=>setExpanded(!expanded),children:visible?"Свернуть сводку":"Показать сводку"})
+   ]}),
+   visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
+   tiles
+  ]}),
+  n.jsxs("div",{id:summaryId,className:"client-search-summary",hidden:!visible,children:visible?[
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплату зачтено · "+csMoney(credits)}),
    financierCash!==null&&unverifiedCash>0&&n.jsx("p",{className:"cs-credit-note",children:"По подтверждениям в карточках сделок требуется сверить дополнительно "+csMoney(unverifiedCash)+"."}),
    partial&&totals.some(item=>Number.isFinite(item.paid)||Number.isFinite(item.remaining))&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
@@ -2420,7 +2427,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
    n.jsx(ClientSearchPenaltyTerms,{items:current,terms,documents:reviewedDocs,
     gaps:source?.contractReviewGaps?.schemaVersion===1?source.contractReviewGaps.byDeal:null}),
    n.jsx(ClientSearchConcerns,{items:concerns})
-  ]})
+  ]:null})
  ]});
 }
 
@@ -2563,13 +2570,13 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
  }
  const visibleCount=[...groups.values()].reduce((sum,group)=>sum+group.matches.filter(entry=>entry.unit).length,0);
  if(groups.has(null))groups.get(null).entries=groups.get(null).matches;
- const matchHasClientTiles=groups.size===1&&matches.some(entry=>entry.clientId&&entry.unit);
- return n.jsxs("section",{className:"client-unit-search"+(matchHasClientTiles?" is-client-match":""),"aria-label":"Поиск клиентов и юнитов",children:[
+ const singleClient=groups.size===1&&!groups.has(null);
+ return n.jsxs("section",{className:"client-unit-search","aria-label":"Поиск клиентов и юнитов",children:[
   n.jsx("label",{className:"client-unit-search-label",htmlFor:"portfolio-client-search",children:"Поиск клиента или юнита"}),
   n.jsxs("form",{className:"client-unit-search-form",role:"search","aria-label":"Поиск по клиенту или юниту",
    onSubmit:event=>{
     event.preventDefault();
-    if(active)results.current?.focus();
+    if(active)results.current?.focus({preventScroll:true});
     else event.currentTarget.querySelector("input")?.focus();
    },children:[
    n.jsxs("div",{className:"search client-unit-search-input",children:[
@@ -2581,8 +2588,8 @@ function ClientUnitSearch({rows,query,onQuery,onOpen,renderTile,focusInput}){
    ]}),
    n.jsx(F,{type:"submit",className:"client-unit-search-submit",children:"Найти"})
   ]}),
-  active&&n.jsxs("div",{className:"client-unit-search-output",ref:results,tabIndex:-1,role:"region","aria-label":"Карточки юнитов клиентов",children:[
-   n.jsx("p",{role:"status",children:matches.length
+  active&&n.jsxs("div",{className:"client-unit-search-output",ref:results,tabIndex:-1,role:"region","aria-label":"Результаты поиска",children:[
+   n.jsx("p",{role:"status",className:singleClient?"sr-only":"cs-search-status",children:matches.length
     ?(visibleCount?russianCount(visibleCount,"карточка","карточки","карточек"):russianCount(groups.size,"клиент","клиента","клиентов"))
     :"Подходящие карточки клиентов не найдены."}),
    [...groups].map(([id,group])=>n.jsx(ClientSearchGroup,{...group,rows,sourceDates,today,tokens,renderTile,onOpen,single:groups.size===1},id||"units-without-client"))
