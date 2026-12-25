@@ -642,6 +642,16 @@ button.sidebar-search[data-slot="sidebar-menu-button"][data-active="true"]{backg
  .cs-client-overview>.client-unit-search-results{grid-row:1;grid-column:2;justify-self:end}
  .cs-client-overview>.cs-total{grid-column:1/-1}
 }
+@container portfolio-client-search (min-width:56rem){
+ .cs-client-overview:has(>.client-unit-search-results){
+  grid-template-columns:minmax(0,1fr) minmax(0,38%);grid-template-rows:auto 1fr;align-items:start
+ }
+ .cs-client-overview>.client-unit-search-results{grid-row:1 / span 2;grid-auto-columns:clamp(144px,calc(17.5cqi - 8px),184px)}
+ .cs-client-overview:has(>.client-unit-search-results)>.cs-total{
+  grid-column:1;grid-row:2;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))
+ }
+ .cs-client-overview:has(>.client-unit-search-results)>.cs-total dd{font-size:clamp(22px,2.35cqi,28px)}
+}
 </style>
 <style>
 .unit-back-button{width:max-content;min-height:34px;display:inline-flex;gap:7px;align-items:center;justify-content:flex-start;padding:5px 10px;border-radius:9px;color:#22467a;background:#edf3fb;font-size:13px;font-weight:600}
