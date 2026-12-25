@@ -1999,6 +1999,7 @@ function clientNameSearchKey(value){
  return clientSearchText(value)
   .replace(/\bye(?=[a-z])/g,"e").replace(/shch|sch/g,"sh").replace(/tch/g,"ch")
   .replace(/kh|(?<=a)h(?=in\b)/g,"k").replace(/ph/g,"f").replace(/x/g,"ks").replace(/y/g,"i")
+  .replace(/sz/g,"sh").replace(/w(?=sk[ia]\b)/g,"v")
   .replace(/([a-z])\1+/g,"$1")
   .replace(/\b[ao]leksand(?:e)?r\b/g,"aleksandr")
   .replace(/\bandrei?\b/g,"andri").replace(/\bev[gh]eni?\b/g,"evgeni")
