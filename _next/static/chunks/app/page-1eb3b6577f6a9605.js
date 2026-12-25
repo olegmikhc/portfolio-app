@@ -2127,7 +2127,7 @@ function ClientSearchConcerns({items}){
  if(!items.length)return null;
  return n.jsxs("section",{className:"client-search-concerns","aria-label":"Актуальные претензии клиента",children:[
   n.jsx("h4",{children:"Актуальные претензии клиента"}),
-  items.map((item,index)=>n.jsxs("article",{className:"cs-claim",id:item.anchor,children:[
+  n.jsx("ol",{className:"cs-claims",children:items.map((item,index)=>n.jsxs("li",{className:"cs-claim",id:item.anchor,children:[
    n.jsxs("header",{className:"cs-section-heading",children:[
     n.jsx("strong",{children:item.title}),
     clientSearchDayNumber(item.date)!==null?n.jsx("time",{dateTime:item.date,children:constructionDateText(item.date)}):
@@ -2140,7 +2140,7 @@ function ClientSearchConcerns({items}){
     clientSearchSourceLink(item.sourceUrl,item.sourceLabel||"Источник"),
     clientSearchSourceLink(item.replyUrl,"Ответ компании")
    ]})
-  ]},item.anchor||index))
+  ]},item.anchor||index))})
  ]});
 }
 
@@ -2210,6 +2210,29 @@ function activeConstructionClaim(claim){
  return ["requested","disputed","open","pending"].includes(claim?.status);
 }
 
+function ClientSearchContractText({text,compact}){
+ if(!text?.trim())return null;
+ if(compact)return n.jsxs("details",{className:"cs-contract-details",children:[
+  n.jsx("summary",{children:"Условия договора"}),
+  n.jsx("p",{className:"cs-contract-text",children:text})
+ ]});
+ const sentences=text.trim().split(/(?<=[.!?])\s+(?=[А-ЯЁA-Z])|[,;]\s+(?=(?:свыше|более) \d+\s)/);
+ if(sentences.length===1&&text.length<=150)return n.jsx("p",{className:"cs-contract-text",children:text});
+ const preview=sentences.map(sentence=>{
+  const label=sentence.replace(/^При просрочке (?=(?:свыше|более) \d)/i,"");
+  return label[0].toUpperCase()+label.slice(1);
+ });
+ return n.jsxs("details",{className:"cs-contract-details cs-contract-preview",children:[
+  n.jsxs("summary",{children:[
+   n.jsx("span",{className:"cs-contract-excerpt",children:preview.map((sentence,index)=>n.jsx("span",{children:sentence},index))}),
+   n.jsxs("span",{className:"cs-contract-more",children:[
+    n.jsx("span",{children:"Все условия"}),n.jsx("span",{children:"Свернуть условия"})
+   ]})
+  ]}),
+  n.jsx("p",{className:"cs-contract-text",children:text})
+ ]});
+}
+
 function ClientSearchConstruction({entry,terms,figures,model,documents}){
  const deal=entry.deal;
  if(!deal)return null;
@@ -2221,6 +2244,7 @@ function ClientSearchConstruction({entry,terms,figures,model,documents}){
  const grace=Number.isInteger(terms?.graceMonths)?russianCount(terms.graceMonths,"месяц","месяца","месяцев"):"";
  const rate=terms&&Number.isFinite(terms.ratePercent)&&terms.ratePercent>0?terms.ratePercent:null;
  const period=terms?.period==="year"?"в год":terms?.period==="month"?"в месяц":"";
+ const rateBase={price:"от стоимости объекта",paid:"от внесённой суммы"}[terms?.base];
  const base=terms?.base==="price"?model?.totals.price:terms?.base==="paid"?figures?.paid:null;
  const indicative=terms?.showEstimate!==false&&rate!==null&&period&&Number.isFinite(base)&&base>0?Math.round(base*rate)/100:null;
  const claim=activeConstructionClaim(terms?.claim);
@@ -2233,9 +2257,9 @@ function ClientSearchConstruction({entry,terms,figures,model,documents}){
   n.jsxs("dl",{className:"cs-construction-lines",children:[
    deadline&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Срок по договору"}),n.jsx("dd",{children:deadline})]}),
    grace&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Допустимая задержка"}),n.jsx("dd",{children:grace})]}),
-   rate!==null&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Ставка по договору"}),n.jsx("dd",{children:g(rate)+"% "+period+" "+(terms.base==="price"?"от стоимости объекта":"от внесённой суммы")})]})
+   rate!==null&&n.jsxs("div",{className:"cs-line",children:[n.jsx("dt",{children:"Компенсация"}),n.jsx("dd",{children:[g(rate)+"%",period,rateBase].filter(Boolean).join(" ")})]})
   ]}),
-  terms?.terms?n.jsx("p",{className:"cs-contract-text",children:terms.terms}):fallbackTerms?n.jsxs("details",{children:[
+  terms?.terms?n.jsx(ClientSearchContractText,{text:terms.terms,compact:rate!==null&&Boolean(period&&rateBase&&grace)}):fallbackTerms?n.jsxs("details",{children:[
    n.jsx("summary",{children:"Условия из карточки договора"}),n.jsx("p",{className:"cs-contract-text",children:fallbackTerms})
   ]}):n.jsx("p",{children:"Условия компенсации по договору пока не подтверждены."}),
   claim&&n.jsx("a",{className:"cs-link",href:"#claim-"+deal.id,onClick:event=>{
@@ -2272,16 +2296,16 @@ function ClientSearchPenaltyTerms({items,terms,documents,gaps}){
    const amendmentInContractField=signedDocuments.some(document=>document.role==="signedAddendum"&&
     linkedPaths.includes(document.url.split(/[?#]/,1)[0]));
    const contractStatus=signedDocument?
-    "Подписанный договор проверен · "+constructionDateText(signedDocument.signedDate||signedDocument.date):
-    amendmentInContractField?"Подписанное допсоглашение проверено · основной договор требует сверки":
-     signed?"Договор из карточки · последняя редакция требует сверки":
+    "Подписан "+constructionDateText(signedDocument.signedDate||signedDocument.date):
+    amendmentInContractField?"Допсоглашение проверено · основной договор уточняется":
+     signed?"Редакция договора уточняется":
       contractReviewStatus[gaps?.[deal.id]]||"Подписанный файл договора пока не привязан";
    const recorded=String(deal.data.penaltyTerms||"").split(/(?:^|\n)\s*Неустойка девелопера за просрочку строительства:\s*/i)[0].trim();
    const documentTerms=clientSearchLatestTerms(reviewed,"paymentTerms");
    const clientTerms=(verified||signedDocument)&&/(штраф|неустойк|пени|удержан|санкц|просроч|задерж)/i.test(recorded)?recorded:"";
    return n.jsxs("article",{className:"cs-penalty-deal",children:[
     n.jsxs("header",{className:"cs-section-heading",children:[
-     n.jsxs("div",{children:[n.jsx("h5",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel}),n.jsx("small",{children:contractStatus})]}),
+     n.jsxs("div",{className:"cs-penalty-identity",children:[n.jsx("h5",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel}),n.jsx("small",{children:contractStatus})]}),
      clientSearchDealLink(deal,reviewed)
     ]}),
     n.jsxs("div",{className:"cs-penalty-parties",children:[
@@ -2289,9 +2313,9 @@ function ClientSearchPenaltyTerms({items,terms,documents,gaps}){
       n.jsx("h6",{children:"Для клиента"}),
       model&&((!documentTerms&&verified)||model.totals.penaltyAccrued>0)&&n.jsx(ClientSearchPenalty,{deal,model,verified:!documentTerms&&verified}),
       documentTerms?n.jsxs(n.Fragment,{children:[
-       n.jsx("p",{className:"cs-contract-text",children:documentTerms.terms}),
+       n.jsx(ClientSearchContractText,{text:documentTerms.terms}),
        n.jsx(PortfolioVerification,{label:documentTerms.clause?"Условия сверены · "+documentTerms.clause:"Условия сверены",href:documentTerms.sourceUrl})
-      ]}):clientTerms&&(verified?n.jsxs("details",{children:[n.jsx("summary",{children:"Формулировка договора"}),n.jsx("p",{className:"cs-contract-text",children:clientTerms})]}):n.jsx("p",{className:"cs-contract-text",children:clientTerms})),
+      ]}):clientTerms&&n.jsx(ClientSearchContractText,{text:clientTerms,compact:verified&&Boolean(model)}),
       !documentTerms&&!clientTerms&&!verified&&(signed&&recorded?n.jsxs("details",{children:[
        n.jsx("summary",{children:"Условия из карточки · нужна сверка"}),n.jsx("p",{className:"cs-contract-text",children:recorded})
       ]}):n.jsx("p",{children:"Условия штрафов по договору пока не подтверждены."}))
@@ -2354,7 +2378,7 @@ function clientSearchReinvestment(entry,routes){
 function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,reinvestment,onOpen,reviewedDocuments}){
  const deal=entry.deal;
  const metrics=figures&&!figures.pendingNote?[
-  ["Получено",figures.cash,"cs-paid"],["Осталось оплатить",figures.remaining],
+  ["Получено",figures.cash,"cs-paid"],["К оплате",figures.remaining],
   ...(figures.overdue>0?[["Просрочка по платежам",figures.overdue,"cs-late",figures.latePayments]]:[]),
   ...(figures.credits>0?[["Зачтено в оплату",figures.credits],["Оплачено с зачётами",figures.paid]]:[])
  ].filter(([,value])=>Number.isFinite(value)):[];
@@ -2363,11 +2387,13 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,reinv
  const atHandover=finance?finance.plan.filter(row=>row.handoverAgreement):
   (model?.payments||[]).filter(row=>row.handoverAgreement&&row.remaining>0).map(row=>({...row,amountUSD:row.remaining}));
  const deadline=terms?.deadline||deal?.data.constructionDeadline;
+ const documents=clientSearchDealLink(deal,reviewedDocuments);
  return n.jsxs("section",{className:"client-search-unit",id:"search-unit-"+entry.key,tabIndex:-1,children:[
   n.jsxs("header",{className:"cs-unit-heading",children:[
    n.jsxs("div",{children:[n.jsx("h4",{children:entry.unitLabel}),n.jsx("small",{children:entry.projectLabel}),
     entry.sourceClient&&n.jsx("small",{children:portfolioUnitStatusLabel(unitDisplayStatus(entry.unit))+" · по шахматке продаж"})]}),
-   n.jsxs("div",{className:"cs-links",children:[clientSearchDealLink(deal,reviewedDocuments),n.jsx("button",{type:"button",className:"cs-link",onClick:()=>onOpen(entry.unit,deal),children:"Карточка юнита →"})]})
+   metrics.length>0&&n.jsx(ClientSearchMetrics,{items:metrics}),
+   n.jsx("button",{type:"button",className:"cs-link cs-unit-open",onClick:()=>onOpen(entry.unit,deal),children:"Карточка юнита →"})
   ]}),
   entry.sourceClient&&n.jsx("p",{className:"cs-unit-deadline",children:"Действующий договор по этому юниту пока не привязан к клиенту."}),
   reinvestment?.fromProject&&n.jsxs("p",{className:"cs-note cs-unit-deadline",children:[
@@ -2376,16 +2402,20 @@ function ClientSearchUnitSummary({entry,model,ledger,finance,figures,terms,reinv
   ]}),
   !model&&deal&&n.jsx("p",{className:"cs-unit-deadline",children:"Статус сделки · "+deal.data.status}),
   model||hasLedger?n.jsxs(n.Fragment,{children:[
-   metrics.length>0&&n.jsx(ClientSearchMetrics,{items:metrics}),
    atHandover.length>0&&n.jsx("p",{className:"cs-credit-note",children:handoverAgreementLabel(atHandover[0].handoverAgreement)+" · "+csMoney(sourceOverdueTotal(atHandover))+" · устная договорённость"}),
-   finance&&n.jsx(FinancierVerification,{ledger,label:"Оплаты и план сверены"}),
-   difference&&n.jsx("p",{className:"cs-difference",children:"Остаток по договору · "+csMoney(model.totals.remaining)+". В «Осталось оплатить» показаны открытые платежи по текущему плану."}),
-   figures.pendingNote?n.jsx("p",{className:"cs-difference",children:figures.pendingNote}):!finance&&n.jsx("small",{children:"Суммы по договору и подтверждённым поступлениям."}),
-   deadline&&n.jsx("small",{className:"cs-unit-deadline",children:"Срок строительства · "+constructionDateText(deadline)}),
-   n.jsx(ClientSearchReviewedAddenda,{documents:reviewedDocuments}),
+   difference&&n.jsx("p",{className:"cs-difference",children:"По договору к оплате "+csMoney(model.totals.remaining)+" · в сводке остаток по текущему плану."}),
+   figures?.pendingNote&&n.jsx("p",{className:"cs-difference",children:figures.pendingNote})
+  ]}):n.jsx("p",{children:entry.agreement?"Суммы в общем договоре ниже.":"График и поступления уточняются."}),
+  n.jsxs("div",{className:"cs-unit-details",children:[
    (model?.payments.length>0||hasLedger)&&n.jsx(ClientSearchPayments,{model,finance,ledger}),
-   !model?.payments.length&&!hasLedger&&n.jsx("p",{children:"График и история поступлений пока отсутствуют."})
-  ]}):n.jsx("p",{children:entry.agreement?"Оплаты и остаток указаны в общей сводке по договору.":"Подтверждённого графика и поступлений по этому клиенту пока нет."})
+   (documents||deadline||finance)&&n.jsxs("details",{className:"cs-unit-documents",children:[
+    n.jsx("summary",{children:"Договор и сроки"}),
+    documents,
+    deadline&&n.jsx("small",{children:"Срок строительства · "+constructionDateText(deadline)}),
+    finance&&n.jsx(FinancierVerification,{ledger,label:"Оплаты и план сверены"}),
+    n.jsx(ClientSearchReviewedAddenda,{documents:reviewedDocuments})
+   ]})
+  ]})
  ]});
 }
 
@@ -2459,7 +2489,8 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
  if(!first.profileKey)return tiles;
  const headingId="search-client-"+first.profileKey;
  const summaryId=headingId+"-summary";
- return n.jsxs("section",{className:"client-search-group has-client","aria-labelledby":headingId,children:[
+ return n.jsxs("div",{className:"cs-client-result",children:[tiles,
+ n.jsxs("section",{className:"client-search-group has-client","aria-labelledby":headingId,children:[
   n.jsxs("div",{className:"cs-client-overview",children:[
    n.jsxs("header",{className:"cs-client-heading",children:[
     n.jsx("span",{className:"cs-client-caption",children:"Сводка по клиенту"}),
@@ -2468,15 +2499,13 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
     !single&&n.jsx("button",{type:"button",className:"cs-link cs-client-toggle","aria-expanded":visible,"aria-controls":summaryId,
      onClick:()=>setExpanded(!expanded),children:visible?"Свернуть сводку":"Показать сводку"})
    ]}),
-   visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"}),
-   tiles
+   visible&&hasTotals&&n.jsx(ClientSearchMetrics,{items:totalItems.filter(([,value])=>Number.isFinite(value)),className:"cs-total"})
   ]}),
   n.jsxs("div",{id:summaryId,className:"client-search-summary",hidden:!visible,children:visible?[
    credits>0&&n.jsx("p",{className:"cs-credit-note",children:"В оплату зачтено · "+csMoney(credits)}),
    financierCash!==null&&unverifiedCash>0&&n.jsx("p",{className:"cs-credit-note",children:"По подтверждениям в карточках сделок требуется сверить дополнительно "+csMoney(unverifiedCash)+"."}),
    partial&&totals.some(item=>Number.isFinite(item.paid)||Number.isFinite(item.remaining))&&n.jsx("p",{children:"В итог вошли только сделки с подтверждёнными суммами."}),
    !entries.some(entry=>entry.unit)&&n.jsx("p",{children:"В базе пока нет связанных с клиентом юнитов."}),
-   current.length>1&&n.jsx("nav",{className:"cs-unit-jumps","aria-label":"Перейти к юниту в сводке",children:current.map(({entry})=>n.jsx("button",{className:"cs-jump",type:"button",title:entry.projectLabel,onClick:()=>document.getElementById("search-unit-"+entry.key)?.focus(),children:entry.unitLabel},entry.key))}),
    current.map(unitSummary),
    agreements.map(agreement=>n.jsxs("details",{className:"cs-collective-agreement",open:true,children:[n.jsx("summary",{children:"Расчёты по общему договору"}),n.jsx(WholeHotelAgreementPanel,{agreement,rows,searchPreview:true})]},agreement.id)),
    past.length>0&&n.jsxs("details",{className:"cs-history",open:current.length===0,children:[n.jsx("summary",{children:"История сделок · "+past.length}),past.map(unitSummary)]}),
@@ -2485,7 +2514,7 @@ function ClientSearchGroup({rows,entries,matches,sourceDates,today,renderTile,on
     gaps:source?.contractReviewGaps?.schemaVersion===1?source.contractReviewGaps.byDeal:null}),
    n.jsx(ClientSearchConcerns,{items:concerns})
   ]:null})
- ]});
+ ]})]});
 }
 
 function ClientSearchPenalty({deal,model,verified}){
