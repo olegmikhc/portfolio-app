@@ -2295,8 +2295,10 @@ function ClientSearchPenaltyTerms({items,terms,documents,gaps}){
    const linkedPaths=portfolioDocumentUrls(deal.data.contractDocument).map(url=>url.split(/[?#]/,1)[0]);
    const amendmentInContractField=signedDocuments.some(document=>document.role==="signedAddendum"&&
     linkedPaths.includes(document.url.split(/[?#]/,1)[0]));
+   const signatureDate=signedDocument?.signedDate;
    const contractStatus=signedDocument?
-    "Подписан "+constructionDateText(signedDocument.signedDate||signedDocument.date):
+    (clientSearchDayNumber(signatureDate)!==null?"Подписан "+constructionDateText(signatureDate):
+     "Подписи проверены · дата подписания не указана"):
     amendmentInContractField?"Допсоглашение проверено · основной договор уточняется":
      signed?"Редакция договора уточняется":
       contractReviewStatus[gaps?.[deal.id]]||"Подписанный файл договора пока не привязан";
